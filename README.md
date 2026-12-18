@@ -24,3 +24,17 @@ docker run --rm -p 127.0.0.1:8761:8761 digital-wallet/discovery-server
 ```
 
 The dashboard uses the same address. Stop any locally running Eureka server before publishing that port from Docker.
+
+## API gateway
+
+Start the discovery server first. In a second PowerShell terminal at the repository root, build and run the gateway.
+
+```powershell
+cd backend/api-gateway
+.\mvnw.cmd verify
+java -jar target/api-gateway-0.0.1-SNAPSHOT.jar
+```
+
+The gateway listens at `http://localhost:8080` and registers as `API-GATEWAY` in the Eureka dashboard. Requests to the gateway return HTTP 404 until an application route is configured.
+
+Set `EUREKA_SERVER_URL` to use a different registry URL, including the trailing `/eureka/` path. Set `EUREKA_INSTANCE_HOSTNAME` if the gateway needs to advertise a hostname other than `localhost`.
