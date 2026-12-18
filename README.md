@@ -15,3 +15,12 @@ java -jar target/discovery-server-0.0.1-SNAPSHOT.jar
 ```
 
 Open the [Eureka dashboard](http://localhost:8761/). The registry stays empty until a client service registers. Press Ctrl+C to stop the server.
+
+To run the packaged server in Docker, build the JAR with `.\mvnw.cmd clean verify` in `backend/discovery-server`, then run these commands from the same directory.
+
+```powershell
+docker build -t digital-wallet/discovery-server .
+docker run --rm -p 127.0.0.1:8761:8761 digital-wallet/discovery-server
+```
+
+The dashboard uses the same address. Stop any locally running Eureka server before publishing that port from Docker.
