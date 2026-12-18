@@ -4,6 +4,21 @@ A simulated payment platform for sending Turkish lira (TRY) between wallets and 
 
 The main design question is how to keep balances correct when requests arrive concurrently or a payment response gets lost. The wallet service will own all balance changes and record both sides of each transaction. The payment service will track merchant payments and full refunds by reference so it can check an uncertain outcome before retrying.
 
+## Run with Docker Compose
+
+With Docker Engine running, run this command from the repository root.
+
+```powershell
+docker compose up --build -d
+```
+
+Docker builds both services with their Maven Wrappers. The first build downloads the Java images and Maven dependencies. Open the [Eureka dashboard](http://localhost:8761/) to see `API-GATEWAY` register. The gateway uses `http://localhost:8080` and returns HTTP 404 until an application route is configured.
+
+```powershell
+docker compose ps
+docker compose down
+```
+
 ## Discovery server
 
 The Eureka server runs locally with JDK 21. From the repository root, use the Maven Wrapper in PowerShell.
@@ -15,15 +30,6 @@ java -jar target/discovery-server-0.0.1-SNAPSHOT.jar
 ```
 
 Open the [Eureka dashboard](http://localhost:8761/). The registry stays empty until a client service registers. Press Ctrl+C to stop the server.
-
-To run the packaged server in Docker, build the JAR with `.\mvnw.cmd clean verify` in `backend/discovery-server`, then run these commands from the same directory.
-
-```powershell
-docker build -t digital-wallet/discovery-server .
-docker run --rm -p 127.0.0.1:8761:8761 digital-wallet/discovery-server
-```
-
-The dashboard uses the same address. Stop any locally running Eureka server before publishing that port from Docker.
 
 ## API gateway
 
