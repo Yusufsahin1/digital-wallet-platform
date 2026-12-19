@@ -72,4 +72,10 @@ cd backend/identity-service
 java -jar target/identity-service-0.0.1-SNAPSHOT.jar
 ```
 
-The application listens on `127.0.0.1:8081` and connects to `identity_db` as `identity_app`. If the database host or port differs, set `IDENTITY_DB_URL` to the full JDBC URL. Flyway creates the account schema on startup. Hibernate is configured to validate entity mappings against that schema as the mappings are added.
+The application listens on `127.0.0.1:8081` and connects to `identity_db` as `identity_app`. If the database host or port differs, set `IDENTITY_DB_URL` to the full JDBC URL. Flyway creates the account schema on startup. Hibernate validates the user mapping against that schema.
+
+To run the optional PostgreSQL mapping test, set `IDENTITY_TEST_DB_URL` and `IDENTITY_TEST_DB_PASSWORD` for a dedicated test database owned by `identity_app`. Flyway applies pending migrations to that database. The test rolls back its user insert. From `backend/identity-service`, run:
+
+```powershell
+.\mvnw.cmd "-Dtest=IdentityServiceApplicationTests,UserPersistenceIT" verify
+```
