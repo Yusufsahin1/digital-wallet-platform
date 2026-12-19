@@ -77,5 +77,5 @@ The application listens on `127.0.0.1:8081` and connects to `identity_db` as `id
 To run the optional PostgreSQL mapping test, set `IDENTITY_TEST_DB_URL` and `IDENTITY_TEST_DB_PASSWORD` for a dedicated test database owned by `identity_app`. Flyway applies pending migrations to that database. The test rolls back its user insert. From `backend/identity-service`, run:
 
 ```powershell
-.\mvnw.cmd "-Dtest=IdentityServiceApplicationTests,UserPersistenceIT" verify
+.\mvnw.cmd "-Dtest=IdentityServiceApplicationTests,UserPersistenceIT,UserRepositoryIT" verify
 ```

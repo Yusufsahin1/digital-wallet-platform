@@ -53,11 +53,15 @@ public class User {
 
 	public static User createCustomer(String email, String passwordHash) {
 		User user = new User();
-		user.email = Objects.requireNonNull(email).strip().toLowerCase(Locale.ROOT);
+		user.email = normalizeEmail(email);
 		user.passwordHash = Objects.requireNonNull(passwordHash);
 		user.role = UserRole.CUSTOMER;
 		user.status = UserStatus.ACTIVE;
 		return user;
+	}
+
+	public static String normalizeEmail(String email) {
+		return Objects.requireNonNull(email).strip().toLowerCase(Locale.ROOT);
 	}
 
 	public UUID getId() {
