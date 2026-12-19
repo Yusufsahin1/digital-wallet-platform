@@ -6,7 +6,7 @@ The main design question is how to keep balances correct when requests arrive co
 
 ## Run with Docker Compose
 
-With Docker Engine running, run this command from the repository root.
+Copy `.env.example` to `.env` and set a different development password for each of the five password variables. Git ignores `.env`. With Docker Engine running, start the stack from the repository root.
 
 ```powershell
 docker compose up --build -d
@@ -44,3 +44,18 @@ java -jar target/api-gateway-0.0.1-SNAPSHOT.jar
 The gateway listens at `http://localhost:8080` and registers as `API-GATEWAY` in the Eureka dashboard. Requests to the gateway return HTTP 404 until an application route is configured.
 
 Set `EUREKA_SERVER_URL` to use a different registry URL, including the trailing `/eureka/` path. Set `EUREKA_INSTANCE_HOSTNAME` if the gateway needs to advertise a hostname other than `localhost`.
+
+## PostgreSQL
+
+The Compose stack uses one PostgreSQL instance with four databases. Each service has its own login and owns its database. Application roles use only their own credentials.
+
+| Service | Database | Login | Password variable |
+| --- | --- | --- | --- |
+| Identity | `identity_db` | `identity_app` | `IDENTITY_DB_PASSWORD` |
+| Wallet | `wallet_db` | `wallet_app` | `WALLET_DB_PASSWORD` |
+| Payment | `payment_db` | `payment_app` | `PAYMENT_DB_PASSWORD` |
+| Notification | `notification_db` | `notification_app` | `NOTIFICATION_DB_PASSWORD` |
+
+Start PostgreSQL by itself with `docker compose up -d --wait postgres`. Connect from the host at `127.0.0.1:5432` or from within the Compose network at `postgres:5432`. Set `POSTGRES_PORT` if port 5432 is already in use on the host. The `postgres` administrator is reserved for local database administration.
+
+The initialization SQL runs when PostgreSQL first creates the data directory. `docker compose down` leaves the named volume in place. Editing a password in `.env` after initialization requires changing the matching role password in PostgreSQL.
