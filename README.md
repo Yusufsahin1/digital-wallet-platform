@@ -79,3 +79,27 @@ To include the PostgreSQL mapping, repository and registration tests, set `IDENT
 ```powershell
 .\mvnw.cmd "-Dtest=*Test,*Tests,*IT" verify
 ```
+
+### Customer registration
+
+Send a request directly to Identity Service from PowerShell. This creates a customer in the configured database.
+
+```powershell
+$body = @{
+    email = 'customer@example.test'
+    password = 'local test passphrase'
+} | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8081/api/v1/auth/register' -ContentType 'application/json' -Body $body
+```
+
+The request accepts only `email` and `password`. Any additional field, including `role`, results in HTTP 400 and no account is created. The server assigns the customer role and normalizes the email address.
+
+Passwords must contain at least 15 Unicode code points and fit within 72 UTF-8 bytes.
+
+| HTTP status | Response |
+| --- | --- |
+| 201 Created | Account `id`, normalized `email`, `role` (`CUSTOMER`) and `status` (`ACTIVE`) |
+| 400 Bad Request | Invalid JSON, unexpected fields or failed validation. Validation errors include a `fields` array of invalid field names. |
+| 409 Conflict | The normalized email is already registered. |
+
+The 400 and 409 responses use `application/problem+json`.
