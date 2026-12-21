@@ -10,6 +10,26 @@ services:
       retries: 10
       start_period: 10s
 
+  identity-service:
+    build: ./backend/identity-service
+    depends_on:
+      discovery-server:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      IDENTITY_DB_URL: jdbc:postgresql://postgres:5432/identity_db
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Set IDENTITY_DB_PASSWORD in .env}
+      EUREKA_ENABLED: "true"
+      EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: identity-service
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "-X", "OPTIONS", "http://127.0.0.1:8081/api/v1/auth/register"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+
   api-gateway:
     build: ./backend/api-gateway
     depends_on:
@@ -20,6 +40,12 @@ services:
       EUREKA_INSTANCE_HOSTNAME: api-gateway
     ports:
       - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "-X", "OPTIONS", "http://127.0.0.1:8080/api/v1/auth/register"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
 
   postgres:
     image: postgres:18

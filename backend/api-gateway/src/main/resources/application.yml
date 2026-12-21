@@ -5,6 +5,16 @@ server:
 spring:
   application:
     name: api-gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: customer-registration
+              uri: lb://identity-service
+              predicates:
+                - Path=/api/v1/auth/register
+                - Method=POST,OPTIONS
 
 eureka:
   client:

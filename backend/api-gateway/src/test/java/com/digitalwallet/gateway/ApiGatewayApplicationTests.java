@@ -32,11 +32,9 @@ class ApiGatewayApplicationTests {
 	private int port;
 
 	@DynamicPropertySource
-	static void configureTestRoute(DynamicPropertyRegistry registry) {
-		String route = "spring.cloud.gateway.server.webflux.routes[0].";
-		registry.add(route + "id", () -> "test-upstream");
-		registry.add(route + "uri", () -> "http://127.0.0.1:" + upstream.getAddress().getPort());
-		registry.add(route + "predicates[0]", () -> "Path=/test/echo");
+	static void configureIdentityInstance(DynamicPropertyRegistry registry) {
+		registry.add("spring.cloud.discovery.client.simple.instances.identity-service[0].uri",
+				() -> "http://127.0.0.1:" + upstream.getAddress().getPort());
 	}
 
 	@AfterAll
@@ -45,24 +43,28 @@ class ApiGatewayApplicationTests {
 	}
 
 	@Test
-	void forwardsTheMatchingPathAndQueryToTheUpstream() throws IOException, InterruptedException {
-		var response = get("/test/echo?source=gateway");
+	void forwardsRegistrationToTheDiscoveredInstance() throws IOException, InterruptedException {
+		var response = send("POST", "/api/v1/auth/register?source=gateway");
 
 		assertThat(response.statusCode()).isEqualTo(200);
-		assertThat(response.body()).isEqualTo("/test/echo?source=gateway");
+		assertThat(response.body()).isEqualTo("POST /api/v1/auth/register?source=gateway");
+	}
+
+	@Test
+	void forwardsTheReadinessProbe() throws IOException, InterruptedException {
+		assertThat(send("OPTIONS", "/api/v1/auth/register").statusCode()).isEqualTo(200);
 	}
 
 	@Test
 	void returnsNotFoundWhenNoRouteMatches() throws IOException, InterruptedException {
-		var response = get("/unmapped");
-
-		assertThat(response.statusCode()).isEqualTo(404);
+		assertThat(send("POST", "/api/v1/auth/unmapped").statusCode()).isEqualTo(404);
+		assertThat(send("GET", "/api/v1/auth/register").statusCode()).isEqualTo(404);
 	}
 
-	private HttpResponse<String> get(String path) throws IOException, InterruptedException {
+	private HttpResponse<String> send(String method, String path) throws IOException, InterruptedException {
 		var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
 				.timeout(Duration.ofSeconds(10))
-				.GET()
+				.method(method, HttpRequest.BodyPublishers.noBody())
 				.build();
 
 		try (var client = HttpClient.newHttpClient()) {
@@ -73,9 +75,10 @@ class ApiGatewayApplicationTests {
 	private static HttpServer startUpstream() {
 		try {
 			var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-			server.createContext("/test/echo", exchange -> {
+			server.createContext("/", exchange -> {
 				try (exchange) {
-					byte[] body = exchange.getRequestURI().toASCIIString().getBytes(StandardCharsets.UTF_8);
+					String echo = exchange.getRequestMethod() + " " + exchange.getRequestURI().toASCIIString();
+					byte[] body = echo.getBytes(StandardCharsets.UTF_8);
 					exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
 					exchange.sendResponseHeaders(200, body.length);
 					exchange.getResponseBody().write(body);

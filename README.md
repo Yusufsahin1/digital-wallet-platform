@@ -9,10 +9,14 @@ The main design question is how to keep balances correct when requests arrive co
 Copy `.env.example` to `.env` and set a different development password for each of the five password variables. Git ignores `.env`. With Docker Engine running, start the stack from the repository root.
 
 ```powershell
-docker compose up --build -d
+docker compose up -d --build --wait
 ```
 
-Docker builds both services with their Maven Wrappers. The first build downloads the Java images and Maven dependencies. Open the [Eureka dashboard](http://localhost:8761/) to see `API-GATEWAY` register. The gateway uses `http://localhost:8080` and returns HTTP 404 until an application route is configured.
+If a local PostgreSQL server uses port 5432, set `POSTGRES_PORT=5433` in `.env` before starting. Use a fresh shell if you previously set database passwords in PowerShell. Shell variables take precedence over `.env`.
+
+The first build downloads Java images and Maven dependencies. Identity Service waits for PostgreSQL and Eureka. The gateway checks the registration route with an OPTIONS request that creates no accounts. Discovery can take a minute to converge. Open the [Eureka dashboard](http://localhost:8761/) to see `API-GATEWAY` and `IDENTITY-SERVICE`.
+
+Use the [registration example](#customer-registration) through port 8080. Compose keeps Identity Service on the internal network. To check status or stop the stack while keeping database contents, run the corresponding command below.
 
 ```powershell
 docker compose ps
@@ -41,7 +45,7 @@ cd backend/api-gateway
 java -jar target/api-gateway-0.0.1-SNAPSHOT.jar
 ```
 
-The gateway listens at `http://localhost:8080` and registers as `API-GATEWAY` in the Eureka dashboard. Requests to the gateway return HTTP 404 until an application route is configured.
+The gateway listens at `http://localhost:8080` and registers as `API-GATEWAY`. It forwards POST and OPTIONS requests for `/api/v1/auth/register` to `lb://identity-service`. Other paths return HTTP 404. A matching request can return HTTP 503 while no instance is available through Eureka.
 
 Set `EUREKA_SERVER_URL` to use a different registry URL, including the trailing `/eureka/` path. Set `EUREKA_INSTANCE_HOSTNAME` if the gateway needs to advertise a hostname other than `localhost`.
 
@@ -62,17 +66,13 @@ The initialization SQL runs when PostgreSQL first creates the data directory. `d
 
 ## Identity service
 
-After starting PostgreSQL, set `IDENTITY_DB_PASSWORD` in the shell or IDE that launches Identity Service. Use the value you set for the same variable in `.env`. In PowerShell, you can enter it without echoing the value or putting it in command history.
+For local development with JDK 21 and Docker, run this PowerShell script from the repository root. It starts PostgreSQL, detects its published port and reads the Identity password from the database container. It runs Identity Service on the host with the Maven Wrapper. Stop it with Ctrl+C.
 
 ```powershell
-$identityPassword = Read-Host "Identity database password" -AsSecureString
-$env:IDENTITY_DB_PASSWORD = [System.Net.NetworkCredential]::new("", $identityPassword).Password
-cd backend/identity-service
-.\mvnw.cmd verify
-java -jar target/identity-service-0.0.1-SNAPSHOT.jar
+.\scripts\run-identity.ps1
 ```
 
-The application listens on `127.0.0.1:8081` and connects to `identity_db` as `identity_app`. If the database host or port differs, set `IDENTITY_DB_URL` to the full JDBC URL. Flyway creates the account schema on startup. Hibernate validates the user mapping against that schema.
+The local service listens on `127.0.0.1:8081` and connects to `identity_db` as `identity_app`. Flyway applies migrations and Hibernate validates the mapping. To launch from an IDE instead, set `IDENTITY_DB_PASSWORD` and `IDENTITY_DB_URL` in the run configuration. For example, use `jdbc:postgresql://127.0.0.1:5433/identity_db` for host port 5433. Eureka is off by default for local development. Set `EUREKA_ENABLED=true` to register with a locally running Eureka server.
 
 To include the PostgreSQL mapping, repository and registration tests, set `IDENTITY_TEST_DB_URL` and `IDENTITY_TEST_DB_PASSWORD` for a dedicated test database owned by `identity_app`. Flyway applies pending migrations to that database. The tests roll back their inserts. Run the following command from `backend/identity-service`.
 
@@ -82,14 +82,14 @@ To include the PostgreSQL mapping, repository and registration tests, set `IDENT
 
 ### Customer registration
 
-Send a request directly to Identity Service from PowerShell. This creates a customer in the configured database.
+This request creates a customer through the Compose gateway. To test the local Java process directly, change port 8080 to 8081. Both modes use the same development database.
 
 ```powershell
 $body = @{
     email = 'customer@example.test'
     password = 'local test passphrase'
 } | ConvertTo-Json
-Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8081/api/v1/auth/register' -ContentType 'application/json' -Body $body
+Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8080/api/v1/auth/register' -ContentType 'application/json' -Body $body
 ```
 
 The request accepts only `email` and `password`. Any additional field, including `role`, results in HTTP 400 and no account is created. The server assigns the customer role and normalizes the email address.
