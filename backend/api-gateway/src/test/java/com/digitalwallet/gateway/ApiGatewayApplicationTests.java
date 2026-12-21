@@ -51,6 +51,14 @@ class ApiGatewayApplicationTests {
 	}
 
 	@Test
+	void forwardsLoginOnlyForAllowedMethods() throws IOException, InterruptedException {
+		var response = send("POST", "/api/v1/auth/login");
+		assertThat(response.statusCode()).isEqualTo(200);
+		assertThat(response.body()).isEqualTo("POST /api/v1/auth/login");
+		assertThat(send("GET", "/api/v1/auth/login").statusCode()).isEqualTo(404);
+	}
+
+	@Test
 	void forwardsTheReadinessProbe() throws IOException, InterruptedException {
 		assertThat(send("OPTIONS", "/api/v1/auth/register").statusCode()).isEqualTo(200);
 	}

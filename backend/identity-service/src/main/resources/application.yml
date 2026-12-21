@@ -17,6 +17,13 @@ spring:
       ddl-auto: validate
     open-in-view: false
 
+identity:
+  jwt:
+    key-directory: ${IDENTITY_JWT_KEY_DIRECTORY:${user.home}/.digital-wallet/identity}
+    issuer: identity-service
+    audience: digital-wallet-api
+    lifetime: 15m
+
 eureka:
   client:
     enabled: ${EUREKA_ENABLED:false}

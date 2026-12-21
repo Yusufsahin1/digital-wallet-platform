@@ -23,6 +23,9 @@ services:
       EUREKA_ENABLED: "true"
       EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
       EUREKA_INSTANCE_HOSTNAME: identity-service
+      IDENTITY_JWT_KEY_DIRECTORY: /app/keys
+    volumes:
+      - identity-keys:/app/keys
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "-X", "OPTIONS", "http://127.0.0.1:8081/api/v1/auth/register"]
       interval: 5s
@@ -68,4 +71,5 @@ services:
       start_period: 10s
 
 volumes:
+  identity-keys:
   postgres-data:

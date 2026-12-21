@@ -45,7 +45,7 @@ cd backend/api-gateway
 java -jar target/api-gateway-0.0.1-SNAPSHOT.jar
 ```
 
-The gateway listens at `http://localhost:8080` and registers as `API-GATEWAY`. It forwards POST and OPTIONS requests for `/api/v1/auth/register` to `lb://identity-service`. Other paths return HTTP 404. A matching request can return HTTP 503 while no instance is available through Eureka.
+The gateway listens at `http://localhost:8080` and registers as `API-GATEWAY`. It forwards POST and OPTIONS requests for `/api/v1/auth/register` and `/api/v1/auth/login` to `lb://identity-service`. Other paths return HTTP 404. A matching request can return HTTP 503 while no instance is available through Eureka.
 
 Set `EUREKA_SERVER_URL` to use a different registry URL, including the trailing `/eureka/` path. Set `EUREKA_INSTANCE_HOSTNAME` if the gateway needs to advertise a hostname other than `localhost`.
 
@@ -103,3 +103,18 @@ Passwords must contain at least 15 Unicode code points and fit within 72 UTF-8 b
 | 409 Conflict | The normalized email is already registered. |
 
 The 400 and 409 responses use `application/problem+json`.
+
+### Login
+
+Use the same `$body` as the registration example. This command keeps the access token in memory and prints only its type and lifetime in seconds.
+
+```powershell
+$login = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8080/api/v1/auth/login' -ContentType 'application/json' -Body $body
+$login | Select-Object tokenType, expiresIn
+```
+
+An active account with valid credentials receives HTTP 200 with `accessToken`, `tokenType` (`Bearer`) and `expiresIn` (900 seconds). Missing, malformed or extra fields return HTTP 400. Unknown accounts, incorrect passwords and suspended accounts return the same HTTP 401 response.
+
+Identity signs access tokens with RS256. The token identifies the account by UUID and includes its role. The issuer is `identity-service` and the audience is `digital-wallet-api`. Refresh tokens and authorization for protected routes are pending.
+
+For development, Identity generates a 3072-bit RSA key on first use. Compose keeps it in the `identity-keys` volume. A local Java process uses a separate `~/.digital-wallet/identity/identity.key` file by default. Set `IDENTITY_JWT_KEY_DIRECTORY` to choose another private directory. The PKCS#8 key file is unencrypted. Keep it outside the repository and restrict access to the service account. Removing the key changes the signing identity on the next start.

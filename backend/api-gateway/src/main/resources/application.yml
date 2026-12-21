@@ -10,10 +10,10 @@ spring:
       server:
         webflux:
           routes:
-            - id: customer-registration
+            - id: identity-auth
               uri: lb://identity-service
               predicates:
-                - Path=/api/v1/auth/register
+                - Path=/api/v1/auth/register,/api/v1/auth/login
                 - Method=POST,OPTIONS
 
 eureka:

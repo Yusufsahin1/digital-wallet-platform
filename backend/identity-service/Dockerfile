@@ -10,6 +10,7 @@ RUN --mount=type=cache,id=digital-wallet-maven,target=/root/.m2,sharing=locked \
 FROM eclipse-temurin:21-jre
 
 WORKDIR /app
+RUN mkdir /app/keys && chown 10001:10001 /app/keys && chmod 700 /app/keys
 COPY --from=build /build/target/identity-service-*.jar app.jar
 
 ENV SERVER_ADDRESS=0.0.0.0
