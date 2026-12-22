@@ -18,6 +18,9 @@ spring:
     open-in-view: false
 
 identity:
+  refresh:
+    lifetime: 7d
+    secure-cookie: ${REFRESH_COOKIE_SECURE:true}
   jwt:
     key-directory: ${IDENTITY_JWT_KEY_DIRECTORY:${user.home}/.digital-wallet/identity}
     issuer: identity-service

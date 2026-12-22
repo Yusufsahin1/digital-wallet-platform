@@ -45,7 +45,7 @@ cd backend/api-gateway
 java -jar target/api-gateway-0.0.1-SNAPSHOT.jar
 ```
 
-The gateway listens at `http://localhost:8080` and registers as `API-GATEWAY`. It forwards POST and OPTIONS requests for `/api/v1/auth/register` and `/api/v1/auth/login` to `lb://identity-service`. Other paths return HTTP 404. A matching request can return HTTP 503 while no instance is available through Eureka.
+The gateway listens at `http://localhost:8080` and registers as `API-GATEWAY`. It forwards POST and OPTIONS for `register`, `login`, `refresh` and `logout` under `/api/v1/auth` to `lb://identity-service`. Other paths return HTTP 404. A matching request can return HTTP 503 while no instance is available through Eureka.
 
 Set `EUREKA_SERVER_URL` to use a different registry URL, including the trailing `/eureka/` path. Set `EUREKA_INSTANCE_HOSTNAME` if the gateway needs to advertise a hostname other than `localhost`.
 
@@ -109,12 +109,37 @@ The 400 and 409 responses use `application/problem+json`.
 Use the same `$body` as the registration example. This command keeps the access token in memory and prints only its type and lifetime in seconds.
 
 ```powershell
-$login = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8080/api/v1/auth/login' -ContentType 'application/json' -Body $body
+$auth = 'http://127.0.0.1:8080/api/v1/auth'
+$login = Invoke-RestMethod -Method Post -Uri "$auth/login" -ContentType 'application/json' -Body $body -SessionVariable walletSession
 $login | Select-Object tokenType, expiresIn
 ```
 
 An active account with valid credentials receives HTTP 200 with `accessToken`, `tokenType` (`Bearer`) and `expiresIn` (900 seconds). Missing, malformed or extra fields return HTTP 400. Unknown accounts, incorrect passwords and suspended accounts return the same HTTP 401 response.
 
-Identity signs access tokens with RS256. The token identifies the account by UUID and includes its role. The issuer is `identity-service` and the audience is `digital-wallet-api`. Refresh tokens and authorization for protected routes are pending.
+Identity signs access tokens with RS256. The token identifies the account by UUID and includes its role. The issuer is `identity-service` and the audience is `digital-wallet-api`. Authorization for protected routes is pending.
 
 For development, Identity generates a 3072-bit RSA key on first use. Compose keeps it in the `identity-keys` volume. A local Java process uses a separate `~/.digital-wallet/identity/identity.key` file by default. Set `IDENTITY_JWT_KEY_DIRECTORY` to choose another private directory. The PKCS#8 key file is unencrypted. Keep it outside the repository and restrict access to the service account. Removing the key changes the signing identity on the next start.
+
+### Refresh and logout
+
+Login sets an HttpOnly, SameSite=Strict cookie named `refresh_token` scoped to `/api/v1/auth`. Keep the same host throughout the session. The local Compose stack and PowerShell launcher allow HTTP on loopback. Set `REFRESH_COOKIE_SECURE=true` for HTTPS. The Java application defaults to secure cookies.
+
+Reuse the session and base URL from login. Both operations require the custom header below and an empty request body. Keep cross-origin access restricted to trusted clients.
+
+```powershell
+$headers = @{ 'X-Requested-With' = 'XMLHttpRequest' }
+$login = Invoke-RestMethod -Method Post -Uri "$auth/refresh" -WebSession $walletSession -Headers $headers
+$login | Select-Object tokenType, expiresIn
+Invoke-RestMethod -Method Post -Uri "$auth/logout" -WebSession $walletSession -Headers $headers
+```
+
+| Operation | Result |
+| --- | --- |
+| Refresh | 200 with a fresh access token and a replacement cookie. The original seven-day deadline stays fixed. |
+| Missing, invalid or expired session | 401 and a cleared cookie. Sign in again. |
+| Missing or incorrect custom header | 403 for either operation. |
+| Logout | 204 and a cleared cookie. Existing access tokens retain their original expiry. |
+
+Send only one refresh request at a time. Reusing a rotated token revokes that login session, including its latest refresh token. Other logins remain independent. On an uncertain refresh result, sign in again instead of retrying a stale cookie.
+
+Refresh JWTs use the `identity-refresh` audience and `token_use=refresh`. PostgreSQL stores the account, session ID, current token ID and expiry. Each rotation locks the session row and checks the account status and current role. An hourly job removes expired sessions.

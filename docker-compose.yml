@@ -24,6 +24,7 @@ services:
       EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
       EUREKA_INSTANCE_HOSTNAME: identity-service
       IDENTITY_JWT_KEY_DIRECTORY: /app/keys
+      REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-false}
     volumes:
       - identity-keys:/app/keys
     healthcheck:

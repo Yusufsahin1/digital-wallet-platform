@@ -34,12 +34,15 @@ public class AccessTokenService {
 	}
 
 	LoginResponse issue(Authentication authentication) {
-		UserRole role = extractRole(authentication);
+		return issue(UUID.fromString(authentication.getName()), extractRole(authentication));
+	}
+
+	LoginResponse issue(UUID userId, UserRole role) {
 		Instant now = Instant.now();
 
 		var claims = JwtClaimsSet.builder()
 				.issuer(issuer)
-				.subject(authentication.getName())
+				.subject(userId.toString())
 				.audience(List.of(audience))
 				.issuedAt(now)
 				.expiresAt(now.plus(lifetime))

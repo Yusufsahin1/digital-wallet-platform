@@ -20,6 +20,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
 @Configuration(proxyBeanMethods = false)
@@ -54,6 +55,12 @@ public class JwtConfig {
 		var generator = KeyPairGenerator.getInstance("RSA");
 		generator.initialize(3072);
 		return generator.generateKeyPair();
+	}
+
+	@Bean
+	NimbusJwtDecoder refreshTokenDecoder(KeyPair signingKeys) {
+		return NimbusJwtDecoder.withPublicKey((RSAPublicKey) signingKeys.getPublic())
+				.signatureAlgorithm(SignatureAlgorithm.RS256).build();
 	}
 
 	@Bean

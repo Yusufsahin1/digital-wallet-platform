@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $previousUrl = $env:IDENTITY_DB_URL
 $previousPassword = $env:IDENTITY_DB_PASSWORD
+$previousSecureCookie = $env:REFRESH_COOKIE_SECURE
 
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
@@ -21,10 +22,12 @@ try {
     }
 
     Set-Location backend/identity-service
+    if (!$env:REFRESH_COOKIE_SECURE) { $env:REFRESH_COOKIE_SECURE = 'false' }
     .\mvnw.cmd -ntp spring-boot:run
     if ($LASTEXITCODE -ne 0) { throw 'Identity Service failed to run.' }
 } finally {
     $env:IDENTITY_DB_URL = $previousUrl
     $env:IDENTITY_DB_PASSWORD = $previousPassword
+    $env:REFRESH_COOKIE_SECURE = $previousSecureCookie
     Pop-Location
 }

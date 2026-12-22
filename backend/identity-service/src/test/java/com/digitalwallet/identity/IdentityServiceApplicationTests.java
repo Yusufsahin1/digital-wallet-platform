@@ -1,5 +1,6 @@
 package com.digitalwallet.identity;
 
+import com.digitalwallet.identity.auth.repository.RefreshSessionRepository;
 import com.digitalwallet.identity.user.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -13,6 +14,9 @@ class IdentityServiceApplicationTests {
 
 	@MockitoBean
 	private UserRepository users;
+
+	@MockitoBean
+	private RefreshSessionRepository refreshSessionRepository;
 
 	@Test
 	void contextLoads() {

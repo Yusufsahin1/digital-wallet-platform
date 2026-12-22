@@ -59,6 +59,14 @@ class ApiGatewayApplicationTests {
 	}
 
 	@Test
+	void routesSessionOperationsOnlyForAllowedMethods() throws IOException, InterruptedException {
+		for (String path : new String[]{"/api/v1/auth/refresh", "/api/v1/auth/logout"}) {
+			assertThat(send("POST", path).body()).isEqualTo("POST " + path);
+			assertThat(send("GET", path).statusCode()).isEqualTo(404);
+		}
+	}
+
+	@Test
 	void forwardsTheReadinessProbe() throws IOException, InterruptedException {
 		assertThat(send("OPTIONS", "/api/v1/auth/register").statusCode()).isEqualTo(200);
 	}
