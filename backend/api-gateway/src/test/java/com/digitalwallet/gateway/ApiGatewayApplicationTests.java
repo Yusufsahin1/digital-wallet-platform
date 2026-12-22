@@ -9,7 +9,21 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Date;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -26,6 +40,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 )
 class ApiGatewayApplicationTests {
 
+	private static final String PROFILE = "/api/v1/users/me";
+	private static final AtomicInteger profileRequests = new AtomicInteger();
+	private static final RSAKey signingKey = generateKey();
 	private static final HttpServer upstream = startUpstream();
 
 	@LocalServerPort
@@ -33,6 +50,8 @@ class ApiGatewayApplicationTests {
 
 	@DynamicPropertySource
 	static void configureIdentityInstance(DynamicPropertyRegistry registry) {
+		registry.add("identity.jwt.jwk-set-uri",
+				() -> "http://127.0.0.1:" + upstream.getAddress().getPort() + "/.well-known/jwks.json");
 		registry.add("spring.cloud.discovery.client.simple.instances.identity-service[0].uri",
 				() -> "http://127.0.0.1:" + upstream.getAddress().getPort());
 	}
@@ -40,6 +59,59 @@ class ApiGatewayApplicationTests {
 	@AfterAll
 	static void stopUpstream() {
 		upstream.stop(0);
+	}
+
+	@Test
+	void forwardsValidBearerTokenToProfile() throws Exception {
+		var token = sign(signingKey, claims -> claims.claim("role", "CUSTOMER"));
+		var result = send("GET", PROFILE, token);
+		assertThat(result.statusCode()).isEqualTo(200);
+		assertThat(result.body()).isEqualTo("GET " + PROFILE);
+	}
+
+	@Test
+	void rejectsInvalidTokensBeforeCallingIdentity() throws Exception {
+		int before = profileRequests.get();
+		assertThat(send("GET", PROFILE).statusCode()).isEqualTo(401);
+		assertThat(send("GET", PROFILE, "invalid").statusCode()).isEqualTo(401);
+		assertThat(send("GET", PROFILE, sign(generateKey(), c -> c.claim("role", "CUSTOMER"))).statusCode())
+				.isEqualTo(401);
+		reject(c -> c.issuer("unexpected"));
+		reject(c -> c.audience("identity-refresh"));
+		reject(c -> c.claim("token_use", "refresh"));
+		reject(c -> c.expirationTime(Date.from(Instant.now().minusSeconds(1))));
+		reject(c -> c.expirationTime(null));
+		reject(c -> c.subject("invalid"));
+		assertThat(profileRequests.get()).isEqualTo(before);
+	}
+
+	@Test
+	void ignoresExpiredAccessTokenOnRefreshAndKeepsJwksInternal() throws Exception {
+		var expired = sign(signingKey, c -> c.expirationTime(Date.from(Instant.now().minusSeconds(1))));
+		assertThat(send("POST", "/api/v1/auth/refresh", expired).statusCode()).isEqualTo(200);
+		assertThat(send("GET", "/.well-known/jwks.json").statusCode()).isEqualTo(404);
+	}
+
+	private void reject(Consumer<JWTClaimsSet.Builder> change) throws Exception {
+		assertThat(send("GET", PROFILE, sign(signingKey, change)).statusCode()).isEqualTo(401);
+	}
+
+	private static RSAKey generateKey() {
+		try {
+			return new RSAKeyGenerator(2048).keyID("test-key").generate();
+		} catch (JOSEException exception) {
+			throw new IllegalStateException(exception);
+		}
+	}
+
+	private static String sign(RSAKey key, Consumer<JWTClaimsSet.Builder> change) throws JOSEException {
+		var claims = new JWTClaimsSet.Builder().issuer("identity-service").audience("digital-wallet-api")
+				.subject(UUID.randomUUID().toString()).issueTime(Date.from(Instant.now().minusSeconds(60)))
+				.expirationTime(Date.from(Instant.now().plusSeconds(600)));
+		change.accept(claims);
+		var token = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(), claims.build());
+		token.sign(new RSASSASigner(key));
+		return token.serialize();
 	}
 
 	@Test
@@ -78,21 +150,42 @@ class ApiGatewayApplicationTests {
 	}
 
 	private HttpResponse<String> send(String method, String path) throws IOException, InterruptedException {
-		var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+		return send(method, path, null);
+	}
+
+	private HttpResponse<String> send(String method, String path, String token) throws IOException, InterruptedException {
+		var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
 				.timeout(Duration.ofSeconds(10))
-				.method(method, HttpRequest.BodyPublishers.noBody())
-				.build();
+				.method(method, HttpRequest.BodyPublishers.noBody());
+		if (token != null) {
+			builder.header("Authorization", "Bearer " + token);
+		}
 
 		try (var client = HttpClient.newHttpClient()) {
-			return client.send(request, HttpResponse.BodyHandlers.ofString());
+			return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
 		}
 	}
 
 	private static HttpServer startUpstream() {
 		try {
 			var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+			server.createContext("/.well-known/jwks.json", exchange -> {
+				try (exchange) {
+					byte[] body = new JWKSet(signingKey.toPublicJWK()).toString().getBytes(StandardCharsets.UTF_8);
+					exchange.getResponseHeaders().set("Content-Type", "application/json");
+					exchange.sendResponseHeaders(200, body.length);
+					exchange.getResponseBody().write(body);
+				}
+			});
 			server.createContext("/", exchange -> {
 				try (exchange) {
+					if (PROFILE.equals(exchange.getRequestURI().getPath())) {
+						profileRequests.incrementAndGet();
+						if (exchange.getRequestHeaders().getFirst("Authorization") == null) {
+							exchange.sendResponseHeaders(401, -1);
+							return;
+						}
+					}
 					String echo = exchange.getRequestMethod() + " " + exchange.getRequestURI().toASCIIString();
 					byte[] body = echo.getBytes(StandardCharsets.UTF_8);
 					exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");

@@ -5,6 +5,8 @@ import java.security.interfaces.RSAPublicKey;
 import java.time.Duration;
 import java.util.UUID;
 
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jwt.SignedJWT;
 import com.digitalwallet.identity.auth.dto.LoginResponse;
 import com.digitalwallet.identity.auth.dto.RegistrationRequest;
 import com.digitalwallet.identity.auth.service.RefreshTokenService;
@@ -24,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -63,6 +66,15 @@ class LoginControllerIT {
 				.andReturn().getResponse();
 		var body = objectMapper.readValue(response.getContentAsByteArray(), LoginResponse.class);
 		assertThat(body.toString()).doesNotContain(body.accessToken());
+
+		var jwks = mockMvc.perform(get("/.well-known/jwks.json")).andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		var keys = JWKSet.parse(jwks).getKeys();
+		assertThat(keys).hasSize(1);
+		var key = keys.getFirst();
+		assertThat(key.toJSONObject()).containsOnlyKeys("kty", "use", "alg", "kid", "n", "e");
+		assertThat(key.toRSAKey().toRSAPublicKey()).isEqualTo(signingKeys.getPublic());
+		assertThat(key.getKeyID()).isNotBlank().isEqualTo(SignedJWT.parse(body.accessToken()).getHeader().getKeyID());
 
 		var decoder = NimbusJwtDecoder.withPublicKey((RSAPublicKey) signingKeys.getPublic()).build();
 		var jwt = decoder.decode(body.accessToken());

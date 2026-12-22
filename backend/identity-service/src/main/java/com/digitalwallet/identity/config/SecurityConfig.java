@@ -45,6 +45,7 @@ public class SecurityConfig {
 				.csrf(AbstractHttpConfigurer::disable)
 				.logout(AbstractHttpConfigurer::disable)
 				.authorizeHttpRequests(auth -> auth
+						.requestMatchers(HttpMethod.GET, "/.well-known/jwks.json").permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/v1/users/me").hasAnyRole("CUSTOMER", "MERCHANT", "ADMIN")
 						.anyRequest().denyAll())
 				.oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt

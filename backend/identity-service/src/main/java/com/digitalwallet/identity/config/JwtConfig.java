@@ -17,6 +17,10 @@ import java.security.spec.RSAPublicKeySpec;
 import java.time.Duration;
 import java.util.UUID;
 
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.jwk.KeyUse;
+import com.nimbusds.jose.jwk.RSAKey;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -103,8 +107,17 @@ public class JwtConfig {
 	}
 
 	@Bean
-	JwtEncoder jwtEncoder(KeyPair signingKeys) {
+	RSAKey publicSigningKey(KeyPair signingKeys) throws JOSEException {
+		return new RSAKey.Builder((RSAPublicKey) signingKeys.getPublic())
+				.keyUse(KeyUse.SIGNATURE).algorithm(JWSAlgorithm.RS256).keyIDFromThumbprint().build();
+	}
+
+	@Bean
+	JwtEncoder jwtEncoder(KeyPair signingKeys, RSAKey publicSigningKey) {
 		return NimbusJwtEncoder.withKeyPair((RSAPublicKey) signingKeys.getPublic(),
-				(RSAPrivateKey) signingKeys.getPrivate()).algorithm(SignatureAlgorithm.RS256).build();
+				(RSAPrivateKey) signingKeys.getPrivate())
+				.algorithm(SignatureAlgorithm.RS256)
+				.jwkPostProcessor(key -> key.keyID(publicSigningKey.getKeyID()))
+				.build();
 	}
 }

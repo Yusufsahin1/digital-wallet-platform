@@ -45,7 +45,9 @@ cd backend/api-gateway
 java -jar target/api-gateway-0.0.1-SNAPSHOT.jar
 ```
 
-The gateway listens at `http://localhost:8080` and registers as `API-GATEWAY`. It forwards POST and OPTIONS for `register`, `login`, `refresh` and `logout` under `/api/v1/auth` to `lb://identity-service`. Other paths return HTTP 404. A matching request can return HTTP 503 while no instance is available through Eureka.
+The gateway listens at `http://localhost:8080` and registers as `API-GATEWAY`. It forwards POST and OPTIONS for `register`, `login`, `refresh` and `logout` under `/api/v1/auth` to `lb://identity-service`. It also accepts authenticated GET requests for `/api/v1/users/me`. Unlisted paths return HTTP 404. A matching request can return HTTP 503 while no instance is available through Eureka.
+
+The gateway obtains the public RSA signing key from Identity's internal `/.well-known/jwks.json` endpoint. The JWT header's `kid` identifies the key. In Compose, `IDENTITY_JWK_SET_URI` points to `http://identity-service:8081/.well-known/jwks.json`. For host runs it defaults to `http://127.0.0.1:8081/.well-known/jwks.json`. Use a trusted HTTPS endpoint outside local development. Only Identity Service mounts the private key volume.
 
 Set `EUREKA_SERVER_URL` to use a different registry URL, including the trailing `/eureka/` path. Set `EUREKA_INSTANCE_HOSTNAME` if the gateway needs to advertise a hostname other than `localhost`.
 
@@ -122,15 +124,13 @@ For development, Identity generates a 3072-bit RSA key on first use. Compose kee
 
 ### Current user profile
 
-Identity Service protects `GET /api/v1/users/me`. The gateway does not expose this route yet. Start the local service with `.\scripts\run-identity.ps1`. In another PowerShell terminal, reuse the registration example's `$body` with an existing account. Log in and request the profile on the same instance because the host and Compose have separate signing keys.
+Reuse the login response above to request your profile through the gateway. Use the same environment for login and profile requests because the host and Compose have separate signing keys.
 
 ```powershell
-$api = 'http://127.0.0.1:8081/api/v1'
-$localLogin = Invoke-RestMethod -Method Post -Uri "$api/auth/login" -ContentType 'application/json' -Body $body
-Invoke-RestMethod -Uri "$api/users/me" -Headers @{ Authorization = "Bearer $($localLogin.accessToken)" }
+Invoke-RestMethod -Uri 'http://127.0.0.1:8080/api/v1/users/me' -Headers @{ Authorization = "Bearer $($login.accessToken)" }
 ```
 
-The service reads the account ID from the validated access token and returns the current ID, email, role and status. Missing, expired or invalid tokens, including refresh tokens, return HTTP 401. A valid token without an allowed role or an active account returns HTTP 403. Unlisted routes are denied by default.
+The gateway checks the RS256 signature, issuer, audience, timestamps and account ID format before forwarding the bearer token. Identity verifies the token again, checks the role and account status, and returns the current ID, email, role and status. Missing, expired or invalid tokens, including refresh tokens, return HTTP 401. A valid token without an allowed role or an active account returns HTTP 403.
 
 ### Refresh and logout
 

@@ -42,6 +42,7 @@ services:
     environment:
       EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
       EUREKA_INSTANCE_HOSTNAME: api-gateway
+      IDENTITY_JWK_SET_URI: http://identity-service:8081/.well-known/jwks.json
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:
