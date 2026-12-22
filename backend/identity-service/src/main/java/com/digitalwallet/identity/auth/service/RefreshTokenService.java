@@ -13,6 +13,7 @@ import com.digitalwallet.identity.auth.entity.RefreshSession;
 import com.digitalwallet.identity.auth.repository.RefreshSessionRepository;
 import com.digitalwallet.identity.user.enums.UserStatus;
 import com.digitalwallet.identity.user.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.core.Authentication;
@@ -41,7 +42,8 @@ public class RefreshTokenService {
 	private final Duration lifetime;
 
 	public RefreshTokenService(RefreshSessionRepository refreshSessionRepository, UserRepository userRepository,
-			AccessTokenService accessTokenService, JwtEncoder jwtEncoder, JwtDecoder refreshTokenDecoder,
+			AccessTokenService accessTokenService, JwtEncoder jwtEncoder,
+			@Qualifier("refreshTokenDecoder") JwtDecoder refreshTokenDecoder,
 			@Value("${identity.jwt.issuer}") String issuer, @Value("${identity.refresh.lifetime}") Duration lifetime) {
 		this.refreshSessionRepository = refreshSessionRepository;
 		this.userRepository = userRepository;

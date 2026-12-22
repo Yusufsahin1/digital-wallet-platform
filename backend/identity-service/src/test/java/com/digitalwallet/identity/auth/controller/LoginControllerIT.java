@@ -11,18 +11,16 @@ import com.digitalwallet.identity.auth.service.RefreshTokenService;
 import com.digitalwallet.identity.auth.service.RegistrationService;
 import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.Cookie;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,6 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 		"spring.datasource.url=${IDENTITY_TEST_DB_URL}",
 		"spring.datasource.password=${IDENTITY_TEST_DB_PASSWORD}"
 })
+@AutoConfigureMockMvc
 @Transactional
 class LoginControllerIT {
 
@@ -48,14 +47,10 @@ class LoginControllerIT {
 	@Autowired
 	private EntityManager entityManager;
 
+	@Autowired
 	private MockMvc mockMvc;
 	private final String email = UUID.randomUUID() + "@example.test";
 	private final String password = "login integration passphrase";
-
-	@BeforeEach
-	void setUp(@Autowired WebApplicationContext context) {
-		mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
-	}
 
 	@Test
 	void issuesSignedShortLivedCustomerToken(@Autowired KeyPair signingKeys) throws Exception {

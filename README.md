@@ -116,9 +116,21 @@ $login | Select-Object tokenType, expiresIn
 
 An active account with valid credentials receives HTTP 200 with `accessToken`, `tokenType` (`Bearer`) and `expiresIn` (900 seconds). Missing, malformed or extra fields return HTTP 400. Unknown accounts, incorrect passwords and suspended accounts return the same HTTP 401 response.
 
-Identity signs access tokens with RS256. The token identifies the account by UUID and includes its role. The issuer is `identity-service` and the audience is `digital-wallet-api`. Authorization for protected routes is pending.
+Identity signs access tokens with RS256. The token identifies the account by UUID and includes its role. The issuer is `identity-service` and the audience is `digital-wallet-api`.
 
 For development, Identity generates a 3072-bit RSA key on first use. Compose keeps it in the `identity-keys` volume. A local Java process uses a separate `~/.digital-wallet/identity/identity.key` file by default. Set `IDENTITY_JWT_KEY_DIRECTORY` to choose another private directory. The PKCS#8 key file is unencrypted. Keep it outside the repository and restrict access to the service account. Removing the key changes the signing identity on the next start.
+
+### Current user profile
+
+Identity Service protects `GET /api/v1/users/me`. The gateway does not expose this route yet. Start the local service with `.\scripts\run-identity.ps1`. In another PowerShell terminal, reuse the registration example's `$body` with an existing account. Log in and request the profile on the same instance because the host and Compose have separate signing keys.
+
+```powershell
+$api = 'http://127.0.0.1:8081/api/v1'
+$localLogin = Invoke-RestMethod -Method Post -Uri "$api/auth/login" -ContentType 'application/json' -Body $body
+Invoke-RestMethod -Uri "$api/users/me" -Headers @{ Authorization = "Bearer $($localLogin.accessToken)" }
+```
+
+The service reads the account ID from the validated access token and returns the current ID, email, role and status. Missing, expired or invalid tokens, including refresh tokens, return HTTP 401. A valid token without an allowed role or an active account returns HTTP 403. Unlisted routes are denied by default.
 
 ### Refresh and logout
 

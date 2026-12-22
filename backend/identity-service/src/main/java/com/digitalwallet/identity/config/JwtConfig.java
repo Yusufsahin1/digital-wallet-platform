@@ -14,12 +14,21 @@ import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.RSAPublicKeySpec;
+import java.time.Duration;
+import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.JwtAudienceValidator;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
+import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
@@ -57,10 +66,40 @@ public class JwtConfig {
 		return generator.generateKeyPair();
 	}
 
-	@Bean
-	NimbusJwtDecoder refreshTokenDecoder(KeyPair signingKeys) {
+	private NimbusJwtDecoder rsaDecoder(KeyPair signingKeys) {
 		return NimbusJwtDecoder.withPublicKey((RSAPublicKey) signingKeys.getPublic())
 				.signatureAlgorithm(SignatureAlgorithm.RS256).build();
+	}
+
+	@Bean
+	NimbusJwtDecoder refreshTokenDecoder(KeyPair signingKeys) {
+		return rsaDecoder(signingKeys);
+	}
+
+	@Bean
+	NimbusJwtDecoder accessTokenDecoder(KeyPair signingKeys, @Value("${identity.jwt.issuer}") String issuer,
+			@Value("${identity.jwt.audience}") String audience) {
+		var decoder = rsaDecoder(signingKeys);
+		var timestamps = new JwtTimestampValidator(Duration.ZERO);
+		timestamps.setAllowEmptyExpiryClaim(false);
+		decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+				timestamps, new JwtIssuerValidator(issuer), new JwtAudienceValidator(audience),
+				new JwtClaimValidator<String>("sub", JwtConfig::isAccountId),
+				jwt -> jwt.hasClaim("token_use")
+						? OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"))
+						: OAuth2TokenValidatorResult.success()));
+		return decoder;
+	}
+
+	private static boolean isAccountId(String subject) {
+		if (subject == null) {
+			return false;
+		}
+		try {
+			return UUID.fromString(subject).toString().equals(subject);
+		} catch (IllegalArgumentException exception) {
+			return false;
+		}
 	}
 
 	@Bean

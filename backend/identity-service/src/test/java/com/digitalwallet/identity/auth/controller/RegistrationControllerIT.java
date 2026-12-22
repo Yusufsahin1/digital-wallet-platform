@@ -3,18 +3,16 @@ package com.digitalwallet.identity.auth.controller;
 import java.util.UUID;
 
 import com.digitalwallet.identity.user.repository.UserRepository;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.WebApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
@@ -29,16 +27,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 		"spring.datasource.url=${IDENTITY_TEST_DB_URL}",
 		"spring.datasource.password=${IDENTITY_TEST_DB_PASSWORD}"
 })
+@AutoConfigureMockMvc
 @Transactional
 class RegistrationControllerIT {
 
+	@Autowired
 	private MockMvc mockMvc;
 	private final String localPart = UUID.randomUUID().toString();
-
-	@BeforeEach
-	void setUp(@Autowired WebApplicationContext context) {
-		mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
-	}
 
 	@Test
 	void returnsOnlyPublicCustomerDetails() throws Exception {
