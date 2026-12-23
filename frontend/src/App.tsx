@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import { Icon } from './components/Icon'
-import { AuthForm } from './features/auth/AuthForm'
+import { AuthForm } from './features/auth/components/AuthForm'
 import { copy, type Language } from './features/auth/copy'
-import { WalletArtwork } from './features/auth/WalletArtwork'
+import { WalletArtwork } from './features/auth/components/WalletArtwork'
 
 export default function App() {
   const [language, setLanguage] = useState<Language>(() => localStorage.getItem('language') === 'tr' ? 'tr' : 'en')

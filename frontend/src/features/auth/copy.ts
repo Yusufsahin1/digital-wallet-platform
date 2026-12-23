@@ -13,7 +13,12 @@ export const copy = {
     invalidEmail: 'Enter a valid email address.', required: 'Enter your password.',
     tooLong: 'Use at most 72 bytes. Some characters take more than one byte.',
     mismatch: 'The passwords don’t match.',
-    preview: 'Preview only. Your details were checked locally and have not been sent.',
+    pending: 'Please wait…', registered: 'Account created. You can now sign in.', signedIn: 'Sign-in successful.',
+    duplicateEmail: 'This email address is already registered.',
+    invalidCredentials: 'Incorrect email address or password.',
+    invalidPassword: 'Check your password and try again.',
+    invalidRequest: 'Check your details and try again.',
+    unavailable: 'We couldn’t confirm the result. Please try again later.',
   },
   tr: {
     language: 'Dil', light: 'Açık temaya geç', dark: 'Koyu temaya geç',
@@ -29,7 +34,12 @@ export const copy = {
     invalidEmail: 'Geçerli bir e-posta adresi gir.', required: 'Parolanı gir.',
     tooLong: 'En fazla 72 bayt kullan. Bazı karakterler birden fazla bayt tutar.',
     mismatch: 'Parolalar eşleşmiyor.',
-    preview: 'Önizleme sürümü. Bilgilerin bu cihazda kontrol edildi ve sunucuya gönderilmedi.',
+    pending: 'Lütfen bekle…', registered: 'Hesabın oluşturuldu. Şimdi giriş yapabilirsin.', signedIn: 'Giriş başarılı.',
+    duplicateEmail: 'Bu e-posta adresi zaten kayıtlı.',
+    invalidCredentials: 'E-posta adresi veya parola hatalı.',
+    invalidPassword: 'Parolanı kontrol edip tekrar dene.',
+    invalidRequest: 'Bilgilerini kontrol edip tekrar dene.',
+    unavailable: 'İşlemin sonucunu doğrulayamadık. Lütfen daha sonra tekrar dene.',
   },
 }
 
