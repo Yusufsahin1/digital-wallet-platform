@@ -4,6 +4,20 @@ A simulated payment platform for sending Turkish lira (TRY) between wallets and 
 
 The main design question is how to keep balances correct when requests arrive concurrently or a payment response gets lost. The wallet service will own all balance changes and record both sides of each transaction. The payment service will track merchant payments and full refunds by reference so it can check an uncertain outcome before retrying.
 
+## Frontend preview
+
+Run the React app separately with Node.js 24 and npm. From the repository root, run the following commands.
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Open [Sign in](http://127.0.0.1:5173/login) or [Create account](http://127.0.0.1:5173/register). Both forms validate locally. They do not submit credentials or create accounts yet. The app remembers the language and theme in local storage. English and light mode are the defaults.
+
+Run `npm run build` in `frontend` to check TypeScript and produce a build in `dist`. Vite proxies development requests under `/api` to the gateway on port 8080.
+
 ## Run with Docker Compose
 
 Copy `.env.example` to `.env` and set a different development password for each of the five password variables. Git ignores `.env`. With Docker Engine running, start the stack from the repository root.
