@@ -1,4 +1,4 @@
-import type { Credentials, LoginResponse, RegistrationResponse } from '../types/auth'
+import type { Credentials, LoginResponse, RegistrationResponse, UserProfile } from '../types/auth'
 
 export class AuthError extends Error {
   constructor(readonly status: number, readonly fields: string[] = []) {
@@ -6,7 +6,7 @@ export class AuthError extends Error {
   }
 }
 
-async function post(action: 'login' | 'register' | 'refresh', credentials?: Credentials) {
+async function post(action: 'login' | 'register' | 'refresh' | 'logout', credentials?: Credentials) {
   const response = await fetch(`/api/v1/auth/${action}`, {
     method: 'POST',
     credentials: 'same-origin',
@@ -19,6 +19,10 @@ async function post(action: 'login' | 'register' | 'refresh', credentials?: Cred
     const problem = await response.json().catch(() => null)
     throw new AuthError(response.status, Array.isArray(problem?.fields) ? problem.fields : [])
   }
+  if (action === 'logout') {
+    if (response.status !== 204) throw new AuthError(response.status)
+    return
+  }
   return response.json()
 }
 
@@ -28,18 +32,38 @@ export async function register(credentials: Credentials): Promise<RegistrationRe
   return user
 }
 
+// Tabs share the cookie. Wait until the previous response has replaced it.
+function withSessionLock<T>(send: () => Promise<T>): Promise<T> {
+  return navigator.locks ? navigator.locks.request('wallet-session', send) : send()
+}
+
 function requestSession(action: 'login' | 'refresh', credentials?: Credentials): Promise<LoginResponse> {
-  async function send() {
+  return withSessionLock(async () => {
     const session = await post(action, credentials)
     if (typeof session?.accessToken !== 'string' || !session.accessToken || session.tokenType !== 'Bearer'
       || !Number.isSafeInteger(session.expiresIn) || session.expiresIn <= 0) {
       throw new Error('Invalid session response')
     }
     return session
-  }
+  })
+}
 
-  // Tabs share the cookie. Wait until the previous response has replaced it.
-  return navigator.locks ? navigator.locks.request('wallet-session', send) : send()
+export async function logout(): Promise<void> {
+  await withSessionLock(() => post('logout'))
+}
+
+export async function getProfile(accessToken: string, signal: AbortSignal): Promise<UserProfile> {
+  const response = await fetch('/api/v1/users/me', {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+    cache: 'no-store',
+  })
+  if (!response.ok) throw new AuthError(response.status)
+  const user = await response.json()
+  if (typeof user?.id !== 'string' || !user.id || typeof user.email !== 'string' || !user.email
+    || !['CUSTOMER', 'MERCHANT', 'ADMIN'].includes(user.role)
+    || !['ACTIVE', 'SUSPENDED'].includes(user.status)) throw new Error('Invalid profile response')
+  return user
 }
 
 export function login(credentials: Credentials) {

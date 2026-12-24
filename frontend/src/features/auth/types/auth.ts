@@ -3,12 +3,14 @@ export type Credentials = {
   password: string
 }
 
-export type RegistrationResponse = {
+export type UserProfile = {
   id: string
   email: string
   role: 'CUSTOMER' | 'MERCHANT' | 'ADMIN'
   status: 'ACTIVE' | 'SUSPENDED'
 }
+
+export type RegistrationResponse = UserProfile
 
 export type LoginResponse = {
   accessToken: string

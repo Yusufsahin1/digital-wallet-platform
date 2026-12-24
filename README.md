@@ -14,9 +14,9 @@ npm ci
 npm run dev
 ```
 
-Start the Docker Compose stack below before opening the app. Open [Create account](http://127.0.0.1:5173/register), register a test account, then [sign in](http://127.0.0.1:5173/login). Successful sign-in opens the protected [profile](http://127.0.0.1:5173/profile) with a session confirmation.
+Start the Docker Compose stack below before opening the app. Open [Create account](http://127.0.0.1:5173/register), register a test account, then [sign in](http://127.0.0.1:5173/login). The protected [profile](http://127.0.0.1:5173/profile) loads the email, role, account status and user ID from `GET /api/v1/users/me`. Select **Sign out** to end the session. On success the app clears its in-memory token and notifies other open tabs on the same origin through BroadcastChannel.
 
-The client keeps the access token in memory. It uses the HttpOnly cookie to restore the session on page load and refreshes the token shortly before expiry. A 401 on the initial refresh is expected without a session. To test as a guest again, clear the site's cookies and reload. Concurrent refresh calls share one request within a tab. Browsers with Web Locks also serialize cookie changes across tabs on the same origin.
+The client keeps the access token in memory. It uses the HttpOnly cookie to restore the session on page load and refreshes the token shortly before expiry. A 401 on the initial refresh is expected without a session. Concurrent refresh calls share one request within a tab. Browsers with Web Locks also serialize cookie changes across tabs on the same origin.
 
 The app remembers the language and theme in local storage. English and light mode are the defaults.
 

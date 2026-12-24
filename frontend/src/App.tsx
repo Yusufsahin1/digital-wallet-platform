@@ -5,6 +5,7 @@ import { AuthForm } from './features/auth/components/AuthForm'
 import { copy, type Language } from './features/auth/copy'
 import { WalletArtwork } from './features/auth/components/WalletArtwork'
 import { ProtectedRoute } from './features/auth/components/ProtectedRoute'
+import { Profile } from './features/auth/components/Profile'
 import { useAuth } from './features/auth/hooks/useAuth'
 
 export default function App() {
@@ -60,12 +61,7 @@ export default function App() {
                 </>
               )}
               <Route element={<ProtectedRoute />}>
-                <Route path="/profile" element={
-                  <div className="w-full max-w-[400px]">
-                    <h1>{text.profile}</h1>
-                    <p className="intro">{text.signedIn}</p>
-                  </div>
-                } />
+                <Route path="/profile" element={<Profile text={text} />} />
               </Route>
               <Route path="*" element={<Navigate to={signedIn ? '/profile' : '/login'} replace />} />
             </Routes>

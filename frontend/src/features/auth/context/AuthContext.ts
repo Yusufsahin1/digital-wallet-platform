@@ -9,4 +9,6 @@ export type AuthState =
 export const AuthContext = createContext<{
   session: AuthState
   signIn: (credentials: Credentials) => Promise<void>
+  signOut: () => Promise<void>
+  expireSession: (accessToken: string) => void
 } | null>(null)

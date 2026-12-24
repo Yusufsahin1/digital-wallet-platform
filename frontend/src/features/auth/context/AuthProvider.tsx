@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { AuthError, login, refreshSession } from '../services/authApi'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { AuthError, login, logout, refreshSession } from '../services/authApi'
 import type { Credentials, LoginResponse } from '../types/auth'
 import { AuthContext, type AuthState } from './AuthContext'
 
@@ -9,6 +9,32 @@ function authenticated({ accessToken, expiresIn }: LoginResponse): AuthState {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<AuthState>({ status: 'checking' })
+  const channel = useRef<BroadcastChannel | null>(null)
+
+  useEffect(() => {
+    if (!('BroadcastChannel' in window)) return
+    const events = new BroadcastChannel('wallet-session')
+    channel.current = events
+    events.onmessage = event => {
+      if (event.data === 'logout') setSession({ status: 'guest' })
+    }
+    return () => {
+      events.close()
+      channel.current = null
+    }
+  }, [])
+
+  async function signOut() {
+    await logout()
+    setSession({ status: 'guest' })
+    channel.current?.postMessage('logout')
+  }
+
+  const expireSession = useCallback((accessToken: string) => {
+    setSession(current => current.status === 'authenticated' && current.accessToken === accessToken
+      ? { status: 'guest', reason: 'expired' }
+      : current)
+  }, [])
 
   async function signIn(credentials: Credentials) {
     setSession(authenticated(await login(credentials)))
@@ -21,7 +47,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async function renew() {
       try {
         const response = await refreshSession()
-        if (active) setSession(authenticated(response))
+        const next = authenticated(response)
+        if (active) setSession(current => current === session ? next : current)
       } catch (error) {
         if (!active) return
         const unauthorized = error instanceof AuthError && error.status === 401
@@ -45,5 +72,5 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [session])
 
-  return <AuthContext.Provider value={{ session, signIn }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ session, signIn, signOut, expireSession }}>{children}</AuthContext.Provider>
 }
