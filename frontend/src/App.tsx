@@ -4,11 +4,19 @@ import { Icon } from './components/Icon'
 import { AuthForm } from './features/auth/components/AuthForm'
 import { copy, type Language } from './features/auth/copy'
 import { WalletArtwork } from './features/auth/components/WalletArtwork'
+import { ProtectedRoute } from './features/auth/components/ProtectedRoute'
+import { useAuth } from './features/auth/hooks/useAuth'
 
 export default function App() {
   const [language, setLanguage] = useState<Language>(() => localStorage.getItem('language') === 'tr' ? 'tr' : 'en')
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
   const text = copy[language]
+  const { session } = useAuth()
+  const signedIn = session.status === 'authenticated'
+
+  useEffect(() => {
+    if (signedIn) document.title = text.profile
+  }, [signedIn, text])
 
   useEffect(() => {
     document.documentElement.lang = language
@@ -43,11 +51,25 @@ export default function App() {
           </button>
         </header>
         <div className="flex flex-1 items-center justify-center py-4 md:py-8">
-          <Routes>
-            <Route path="/login" element={<AuthForm key="login" mode="login" text={text} />} />
-            <Route path="/register" element={<AuthForm key="register" mode="register" text={text} />} />
-            <Route path="*" element={<Navigate to="/login" replace />} />
-          </Routes>
+          {session.status === 'checking' ? <p role="status">{text.checking}</p> : (
+            <Routes>
+              {!signedIn && (
+                <>
+                  <Route path="/login" element={<AuthForm key="login" mode="login" text={text} />} />
+                  <Route path="/register" element={<AuthForm key="register" mode="register" text={text} />} />
+                </>
+              )}
+              <Route element={<ProtectedRoute />}>
+                <Route path="/profile" element={
+                  <div className="w-full max-w-[400px]">
+                    <h1>{text.profile}</h1>
+                    <p className="intro">{text.signedIn}</p>
+                  </div>
+                } />
+              </Route>
+              <Route path="*" element={<Navigate to={signedIn ? '/profile' : '/login'} replace />} />
+            </Routes>
+          )}
         </div>
         <footer className="flex items-center justify-center gap-2 py-7 text-[13px]">
           <Icon name="info" size={15} />{text.simulation}

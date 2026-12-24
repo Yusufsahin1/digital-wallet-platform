@@ -1,0 +1,49 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { AuthError, login, refreshSession } from '../services/authApi'
+import type { Credentials, LoginResponse } from '../types/auth'
+import { AuthContext, type AuthState } from './AuthContext'
+
+function authenticated({ accessToken, expiresIn }: LoginResponse): AuthState {
+  return { status: 'authenticated', accessToken, expiresAt: Date.now() + expiresIn * 1000 }
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<AuthState>({ status: 'checking' })
+
+  async function signIn(credentials: Credentials) {
+    setSession(authenticated(await login(credentials)))
+  }
+
+  useEffect(() => {
+    if (session.status === 'guest') return
+    let active = true
+
+    async function renew() {
+      try {
+        const response = await refreshSession()
+        if (active) setSession(authenticated(response))
+      } catch (error) {
+        if (!active) return
+        const unauthorized = error instanceof AuthError && error.status === 401
+        if (!unauthorized) setSession({ status: 'guest', reason: 'sessionUnavailable' })
+        else if (session.status === 'authenticated') setSession({ status: 'guest', reason: 'expired' })
+        else setSession({ status: 'guest' })
+      }
+    }
+
+    let timer: number | undefined
+    if (session.status === 'checking') {
+      void renew()
+    } else {
+      const remaining = session.expiresAt - Date.now()
+      const early = Math.min(30000, remaining / 2)
+      timer = window.setTimeout(renew, Math.max(0, remaining - early))
+    }
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [session])
+
+  return <AuthContext.Provider value={{ session, signIn }}>{children}</AuthContext.Provider>
+}

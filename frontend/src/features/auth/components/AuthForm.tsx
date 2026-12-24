@@ -2,7 +2,8 @@ import { useEffect, useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { Icon } from '../../../components/Icon'
 import type { Labels } from '../copy'
-import { AuthError, login, register } from '../services/authApi'
+import { AuthError, register } from '../services/authApi'
+import { useAuth } from '../hooks/useAuth'
 
 type AuthFormProps = {
   mode: 'login' | 'register'
@@ -13,10 +14,13 @@ type FieldErrors = Partial<Record<'email' | 'password' | 'confirm', keyof Labels
 
 export function AuthForm({ mode, text }: AuthFormProps) {
   const registering = mode === 'register'
+  const { session, signIn } = useAuth()
   const [visible, setVisible] = useState(false)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [pending, setPending] = useState(false)
-  const [message, setMessage] = useState<keyof Labels>()
+  const [message, setMessage] = useState<keyof Labels | undefined>(
+    !registering && session.status === 'guest' ? session.reason : undefined
+  )
   const title = text[mode]
 
   useEffect(() => {
@@ -48,11 +52,14 @@ export function AuthForm({ mode, text }: AuthFormProps) {
 
     setPending(true)
     try {
-      if (registering) await register({ email, password })
-      else await login({ email, password })
+      if (!registering) {
+        await signIn({ email, password })
+        return
+      }
+      await register({ email, password })
       form.reset()
       setVisible(false)
-      setMessage(registering ? 'registered' : 'signedIn')
+      setMessage('registered')
     } catch (error) {
       if (error instanceof AuthError && error.status === 400) {
         const fields: FieldErrors = {}
@@ -125,7 +132,7 @@ export function AuthForm({ mode, text }: AuthFormProps) {
         <button type="submit" disabled={pending} className="primary mt-2 flex items-center justify-center gap-3 disabled:opacity-70">
           {pending ? text.pending : registering ? text.signUp : text.signIn} <Icon name="arrow" size={19} />
         </button>
-        {message && <p role="status" className={message === 'registered' || message === 'signedIn' ? 'text-sm' : 'error'}>
+        {message && <p role="status" className={message === 'registered' ? 'text-sm' : 'error'}>
           {text[message]}
         </p>}
       </form>

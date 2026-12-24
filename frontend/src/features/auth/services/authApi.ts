@@ -6,11 +6,12 @@ export class AuthError extends Error {
   }
 }
 
-async function post(action: 'login' | 'register', { email, password }: Credentials) {
+async function post(action: 'login' | 'register' | 'refresh', credentials?: Credentials) {
   const response = await fetch(`/api/v1/auth/${action}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
+    credentials: 'same-origin',
+    headers: credentials ? { 'Content-Type': 'application/json' } : { 'X-Requested-With': 'XMLHttpRequest' },
+    body: credentials && JSON.stringify({ email: credentials.email, password: credentials.password }),
     signal: AbortSignal.timeout(15000),
   })
 
@@ -27,8 +28,30 @@ export async function register(credentials: Credentials): Promise<RegistrationRe
   return user
 }
 
-export async function login(credentials: Credentials): Promise<LoginResponse> {
-  const session = await post('login', credentials)
-  if (!session?.accessToken || session.tokenType !== 'Bearer') throw new Error('Invalid login response')
-  return session
+function requestSession(action: 'login' | 'refresh', credentials?: Credentials): Promise<LoginResponse> {
+  async function send() {
+    const session = await post(action, credentials)
+    if (typeof session?.accessToken !== 'string' || !session.accessToken || session.tokenType !== 'Bearer'
+      || !Number.isSafeInteger(session.expiresIn) || session.expiresIn <= 0) {
+      throw new Error('Invalid session response')
+    }
+    return session
+  }
+
+  // Tabs share the cookie. Wait until the previous response has replaced it.
+  return navigator.locks ? navigator.locks.request('wallet-session', send) : send()
+}
+
+export function login(credentials: Credentials) {
+  return requestSession('login', credentials)
+}
+
+let pendingRefresh: Promise<LoginResponse> | undefined
+
+export function refreshSession() {
+  // StrictMode can run the initial effect twice before the first request finishes.
+  pendingRefresh ??= requestSession('refresh').finally(() => {
+    pendingRefresh = undefined
+  })
+  return pendingRefresh
 }
