@@ -52,7 +52,13 @@ docker compose up -d --build --wait wallet-service
 docker compose exec wallet-service curl -i -X OPTIONS http://127.0.0.1:8082/error
 ```
 
-Run `.\mvnw.cmd verify` from `backend/wallet-service` with JDK 21. The application context test runs without a database or Eureka server.
+Each owner UUID can have one TRY wallet, including closed wallets. Each wallet has a separate 12-digit number for transfers. Balances start at zero and use two decimal places. The customer balance limit is TRY 250,000.00.
+
+Run `.\mvnw.cmd verify` from `backend/wallet-service` with JDK 21 for the entity and context tests. To include the repository tests, set `WALLET_TEST_DB_URL` and `WALLET_TEST_DB_PASSWORD` for a dedicated PostgreSQL test database owned by `wallet_app`. Flyway applies the migrations and each test rolls back its data.
+
+```powershell
+.\mvnw.cmd "-Dtest=*Test,*Tests,*IT" verify
+```
 
 ## Discovery server
 
