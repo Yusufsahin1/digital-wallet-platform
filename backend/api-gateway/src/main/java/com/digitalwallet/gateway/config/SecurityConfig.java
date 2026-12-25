@@ -54,9 +54,11 @@ public class SecurityConfig {
 
 	@Bean
 	@Order(1)
-	SecurityWebFilterChain profile(ServerHttpSecurity http, ReactiveJwtDecoder decoder) {
+	SecurityWebFilterChain protectedEndpoints(ServerHttpSecurity http, ReactiveJwtDecoder decoder) {
 		return stateless(http)
-				.securityMatcher(ServerWebExchangeMatchers.pathMatchers(HttpMethod.GET, "/api/v1/users/me"))
+				.securityMatcher(ServerWebExchangeMatchers.matchers(
+						ServerWebExchangeMatchers.pathMatchers(HttpMethod.GET, "/api/v1/users/me", "/api/v1/wallets/me"),
+						ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/v1/wallets")))
 				.authorizeExchange(auth -> auth.anyExchange().authenticated())
 				.oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt.jwtDecoder(decoder)))
 				.build();

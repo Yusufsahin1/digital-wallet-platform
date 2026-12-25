@@ -44,12 +44,16 @@ class ApiGatewayApplicationTests {
 	private static final AtomicInteger profileRequests = new AtomicInteger();
 	private static final RSAKey signingKey = generateKey();
 	private static final HttpServer upstream = startUpstream();
+	private static final HttpServer wallet = startWallet();
+	private static final AtomicInteger walletRequests = new AtomicInteger();
 
 	@LocalServerPort
 	private int port;
 
 	@DynamicPropertySource
-	static void configureIdentityInstance(DynamicPropertyRegistry registry) {
+	static void configureInstances(DynamicPropertyRegistry registry) {
+		registry.add("spring.cloud.discovery.client.simple.instances.wallet-service[0].uri",
+				() -> "http://127.0.0.1:" + wallet.getAddress().getPort());
 		registry.add("identity.jwt.jwk-set-uri",
 				() -> "http://127.0.0.1:" + upstream.getAddress().getPort() + "/.well-known/jwks.json");
 		registry.add("spring.cloud.discovery.client.simple.instances.identity-service[0].uri",
@@ -59,6 +63,29 @@ class ApiGatewayApplicationTests {
 	@AfterAll
 	static void stopUpstream() {
 		upstream.stop(0);
+		wallet.stop(0);
+	}
+
+	@Test
+	void forwardsOnlyAuthenticatedWalletMethodsToWalletService() throws Exception {
+		int before = walletRequests.get();
+		var token = sign(signingKey, c -> c.claim("role", "CUSTOMER"));
+		assertThat(send("POST", "/api/v1/wallets", token).statusCode()).isEqualTo(204);
+		assertThat(send("GET", "/api/v1/wallets/me", token).statusCode()).isEqualTo(204);
+		assertThat(send("GET", "/api/v1/wallets", token).statusCode()).isEqualTo(404);
+		assertThat(send("POST", "/api/v1/wallets/me", token).statusCode()).isEqualTo(404);
+		assertThat(walletRequests.get()).isEqualTo(before + 2);
+	}
+
+	@Test
+	void rejectsMissingAndRefreshTokensBeforeRoutingToWallet() throws Exception {
+		int before = walletRequests.get();
+		var refresh = sign(signingKey, c -> c.claim("token_use", "refresh"));
+		for (String token : new String[]{null, "invalid", refresh}) {
+			assertThat(send("POST", "/api/v1/wallets", token).statusCode()).isEqualTo(401);
+			assertThat(send("GET", "/api/v1/wallets/me", token).statusCode()).isEqualTo(401);
+		}
+		assertThat(walletRequests.get()).isEqualTo(before);
 	}
 
 	@Test
@@ -163,6 +190,23 @@ class ApiGatewayApplicationTests {
 
 		try (var client = HttpClient.newHttpClient()) {
 			return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+		}
+	}
+
+	private static HttpServer startWallet() {
+		try {
+			var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+			server.createContext("/api/v1/wallets", exchange -> {
+				try (exchange) {
+					walletRequests.incrementAndGet();
+					String bearer = exchange.getRequestHeaders().getFirst("Authorization");
+					exchange.sendResponseHeaders(bearer != null && bearer.startsWith("Bearer ") ? 204 : 401, -1);
+				}
+			});
+			server.start();
+			return server;
+		} catch (IOException exception) {
+			throw new UncheckedIOException(exception);
 		}
 	}
 

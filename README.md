@@ -43,7 +43,9 @@ docker compose down
 
 ## Wallet Service
 
-Wallet Service connects to `wallet_db` as `wallet_app` and registers with Eureka on the internal Compose network. Until wallet routes are available, Compose checks HTTP responsiveness with `OPTIONS /error` on internal port 8082. PostgreSQL has its own health check. Neither probe verifies the service's database connection.
+Wallet Service connects to `wallet_db` as `wallet_app` and registers with Eureka on the internal Compose network. Compose checks HTTP responsiveness with `OPTIONS /error` on internal port 8082. PostgreSQL has its own health check. Neither probe verifies the service's database connection.
+
+The gateway routes `POST /api/v1/wallets` and `GET /api/v1/wallets/me` to Wallet Service. Both services independently validate access tokens using Identity Service's public keys. Wallet Service allows only the customer and merchant roles. It reads the role from the signed token and does not query the current account status. Missing or invalid credentials return 401 and an administrator token returns 403. Authorized requests currently return 404 until the wallet controllers are implemented.
 
 To start only this service and its dependencies, run the following commands from the repository root.
 
@@ -82,7 +84,7 @@ cd backend/api-gateway
 java -jar target/api-gateway-0.0.1-SNAPSHOT.jar
 ```
 
-The gateway listens at `http://localhost:8080` and registers as `API-GATEWAY`. It forwards POST and OPTIONS for `register`, `login`, `refresh` and `logout` under `/api/v1/auth` to `lb://identity-service`. It also accepts authenticated GET requests for `/api/v1/users/me`. Unlisted paths return HTTP 404. A matching request can return HTTP 503 while no instance is available through Eureka.
+The gateway listens at `http://localhost:8080` and registers as `API-GATEWAY`. It forwards POST and OPTIONS for `register`, `login`, `refresh` and `logout` under `/api/v1/auth` to `lb://identity-service`. It also accepts authenticated GET requests for `/api/v1/users/me` and the [wallet routes](#wallet-service). Unlisted paths return HTTP 404. A matching request can return HTTP 503 while no instance is available through Eureka.
 
 The gateway obtains the public RSA signing key from Identity's internal `/.well-known/jwks.json` endpoint. The JWT header's `kid` identifies the key. In Compose, `IDENTITY_JWK_SET_URI` points to `http://identity-service:8081/.well-known/jwks.json`. For host runs it defaults to `http://127.0.0.1:8081/.well-known/jwks.json`. Use a trusted HTTPS endpoint outside local development. Only Identity Service mounts the private key volume.
 

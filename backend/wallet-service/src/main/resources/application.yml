@@ -17,6 +17,12 @@ spring:
       ddl-auto: validate
     open-in-view: false
 
+identity:
+  jwt:
+    jwk-set-uri: ${IDENTITY_JWK_SET_URI:http://127.0.0.1:8081/.well-known/jwks.json}
+    issuer: identity-service
+    audience: digital-wallet-api
+
 eureka:
   client:
     enabled: ${EUREKA_ENABLED:false}
