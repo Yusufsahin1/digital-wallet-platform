@@ -32,7 +32,7 @@ docker compose up -d --build --wait
 
 If a local PostgreSQL server uses port 5432, set `POSTGRES_PORT=5433` in `.env` before starting. Use a fresh shell if you previously set database passwords in PowerShell. Shell variables take precedence over `.env`.
 
-The first build downloads Java images and Maven dependencies. Identity Service waits for PostgreSQL and Eureka. The gateway checks the registration route with an OPTIONS request that creates no accounts. Discovery can take a minute to converge. Open the [Eureka dashboard](http://localhost:8761/) to see `API-GATEWAY` and `IDENTITY-SERVICE`.
+The first build downloads Java images and Maven dependencies. Identity Service and Wallet Service wait for PostgreSQL and Eureka. The gateway checks the registration route with an OPTIONS request that creates no accounts. Discovery can take a minute to converge. Open the [Eureka dashboard](http://localhost:8761/) to see `API-GATEWAY`, `IDENTITY-SERVICE` and `WALLET-SERVICE`.
 
 Use the [registration example](#customer-registration) through port 8080. Compose keeps Identity Service on the internal network. To check status or stop the stack while keeping database contents, run the corresponding command below.
 
@@ -40,6 +40,19 @@ Use the [registration example](#customer-registration) through port 8080. Compos
 docker compose ps
 docker compose down
 ```
+
+## Wallet Service
+
+Wallet Service connects to `wallet_db` as `wallet_app` and registers with Eureka on the internal Compose network. Until wallet routes are available, Compose checks HTTP responsiveness with `OPTIONS /error` on internal port 8082. PostgreSQL has its own health check. Neither probe verifies the service's database connection.
+
+To start only this service and its dependencies, run the following commands from the repository root.
+
+```powershell
+docker compose up -d --build --wait wallet-service
+docker compose exec wallet-service curl -i -X OPTIONS http://127.0.0.1:8082/error
+```
+
+Run `.\mvnw.cmd verify` from `backend/wallet-service` with JDK 21. The application context test runs without a database or Eureka server.
 
 ## Discovery server
 
