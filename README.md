@@ -43,20 +43,36 @@ docker compose down
 
 ## Wallet Service
 
-Wallet Service connects to `wallet_db` as `wallet_app` and registers with Eureka on the internal Compose network. Compose checks HTTP responsiveness with `OPTIONS /error` on internal port 8082. PostgreSQL has its own health check. Neither probe verifies the service's database connection.
+Wallet Service connects to `wallet_db` as `wallet_app` and registers with Eureka on the internal Compose network. Compose checks HTTP responsiveness with `OPTIONS /api/v1/wallets` on internal port 8082. PostgreSQL has its own health check. Neither probe verifies the service's database connection.
 
-The gateway routes `POST /api/v1/wallets` and `GET /api/v1/wallets/me` to Wallet Service. Both services independently validate access tokens using Identity Service's public keys. Wallet Service allows only the customer and merchant roles. It reads the role from the signed token and does not query the current account status. Missing or invalid credentials return 401 and an administrator token returns 403. Authorized requests currently return 404 until the wallet controllers are implemented.
+The gateway and Wallet Service independently validate access tokens using Identity Service's public keys. Wallet Service derives the owner and wallet type from the token's subject and role. It does not query the current account status. Missing or invalid credentials return 401 and an administrator token returns 403.
+
+Start the full Compose stack and follow the [login example](#login) with a customer or merchant account. Use the same PowerShell session to open a wallet and look it up.
+
+```powershell
+$wallets = 'http://127.0.0.1:8080/api/v1/wallets'
+$bearer = @{ Authorization = "Bearer $($login.accessToken)" }
+Invoke-RestMethod -Method Post -Uri $wallets -Headers $bearer
+Invoke-RestMethod -Uri "$wallets/me" -Headers $bearer
+```
+
+| Request | Response |
+| --- | --- |
+| `POST /api/v1/wallets` with an empty body | 201 with the wallet and a Location header pointing to `/api/v1/wallets/me`. A nonempty body returns 400. An existing wallet returns 409. |
+| `GET /api/v1/wallets/me` | 200 with the caller's wallet or 404 if they have no wallet. |
+
+Only a wallet number collision triggers another insert. Each attempt runs in its own transaction. Three consecutive collisions return 503.
 
 To start only this service and its dependencies, run the following commands from the repository root.
 
 ```powershell
 docker compose up -d --build --wait wallet-service
-docker compose exec wallet-service curl -i -X OPTIONS http://127.0.0.1:8082/error
+docker compose exec wallet-service curl -i -X OPTIONS http://127.0.0.1:8082/api/v1/wallets
 ```
 
 Each owner UUID can have one TRY wallet, including closed wallets. Each wallet has a separate 12-digit number for transfers. Balances start at zero and use two decimal places. The customer balance limit is TRY 250,000.00.
 
-Run `.\mvnw.cmd verify` from `backend/wallet-service` with JDK 21 for the entity and context tests. To include the repository tests, set `WALLET_TEST_DB_URL` and `WALLET_TEST_DB_PASSWORD` for a dedicated PostgreSQL test database owned by `wallet_app`. Flyway applies the migrations and each test rolls back its data.
+Run `.\mvnw.cmd verify` from `backend/wallet-service` with JDK 21 for the entity, controller, security and context tests. To include repository and service integration tests, set `WALLET_TEST_DB_URL` and `WALLET_TEST_DB_PASSWORD` for a dedicated PostgreSQL test database owned by `wallet_app`. Flyway applies the migrations. Repository tests roll back their changes. Service tests remove their committed fixtures after each test.
 
 ```powershell
 .\mvnw.cmd "-Dtest=*Test,*Tests,*IT" verify

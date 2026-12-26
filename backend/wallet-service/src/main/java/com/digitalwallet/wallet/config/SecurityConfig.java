@@ -1,6 +1,7 @@
 package com.digitalwallet.wallet.config;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 
 import jakarta.servlet.DispatcherType;
@@ -22,7 +23,7 @@ import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
-import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration(proxyBeanMethods = false)
@@ -54,18 +55,16 @@ public class SecurityConfig {
 
 	@Bean
 	SecurityFilterChain walletEndpoints(HttpSecurity http, JwtDecoder decoder) throws Exception {
-		var authorities = new JwtGrantedAuthoritiesConverter();
-		authorities.setAuthoritiesClaimName("role");
-		authorities.setAuthorityPrefix("ROLE_");
 		var converter = new JwtAuthenticationConverter();
-		converter.setJwtGrantedAuthoritiesConverter(authorities);
+		converter.setJwtGrantedAuthoritiesConverter(jwt -> jwt.getClaim("role") instanceof String role
+				? List.of(new SimpleGrantedAuthority("ROLE_" + role)) : List.of());
 
 		return http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.csrf(AbstractHttpConfigurer::disable)
 				.logout(AbstractHttpConfigurer::disable)
 				.authorizeHttpRequests(auth -> auth
 						.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-						.requestMatchers(HttpMethod.OPTIONS, "/error").permitAll()
+						.requestMatchers(HttpMethod.OPTIONS, "/api/v1/wallets").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/v1/wallets").hasAnyRole("CUSTOMER", "MERCHANT")
 						.requestMatchers(HttpMethod.GET, "/api/v1/wallets/me").hasAnyRole("CUSTOMER", "MERCHANT")
 						.anyRequest().denyAll())

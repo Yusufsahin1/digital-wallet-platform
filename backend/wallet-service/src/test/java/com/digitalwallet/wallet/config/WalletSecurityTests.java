@@ -8,6 +8,11 @@ import java.util.Date;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import com.digitalwallet.wallet.enums.WalletType;
+import com.digitalwallet.wallet.exception.WalletAlreadyExistsException;
+import com.digitalwallet.wallet.exception.WalletNotFoundException;
+import com.digitalwallet.wallet.exception.WalletNumberGenerationException;
+import com.digitalwallet.wallet.service.WalletService;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -28,17 +33,21 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestComponent;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.WebApplicationContext;
 
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -48,6 +57,9 @@ class WalletSecurityTests {
 	private static RSAKey key;
 	private static HttpServer jwks;
 	private MockMvc mvc;
+
+	@MockitoBean
+	private WalletService walletService;
 
 	@DynamicPropertySource
 	static void configureKeys(DynamicPropertyRegistry registry) throws IOException, JOSEException {
@@ -71,22 +83,26 @@ class WalletSecurityTests {
 	}
 
 	@BeforeEach
-	void setUp(@Qualifier("springSecurityFilterChain") Filter security) {
-		mvc = MockMvcBuilders.standaloneSetup(new TestEndpoints()).addFilters(security).build();
+	void setUp(WebApplicationContext context, @Qualifier("springSecurityFilterChain") Filter security) {
+		mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(security).build();
 	}
 
 	@ParameterizedTest
 	@ValueSource(strings = {"CUSTOMER", "MERCHANT"})
 	void allowsWalletOwners(String role) throws Exception {
-		String bearer = sign(key, claims -> claims.claim("role", role));
-		mvc.perform(post("/api/v1/wallets").header("Authorization", bearer)).andExpect(status().isOk());
+		UUID owner = UUID.randomUUID();
+		String bearer = sign(key, claims -> claims.subject(owner.toString()).claim("role", role));
+		mvc.perform(post("/api/v1/wallets").header("Authorization", bearer))
+				.andExpect(status().isCreated()).andExpect(header().string("Location", "/api/v1/wallets/me"));
 		mvc.perform(get("/api/v1/wallets/me").header("Authorization", bearer)).andExpect(status().isOk());
 		mvc.perform(get("/api/v1/wallets").header("Authorization", bearer)).andExpect(status().isForbidden());
+		verify(walletService).open(owner, WalletType.valueOf(role));
+		verify(walletService).current(owner);
 	}
 
 	@Test
 	void deniesAdminAndMissingRole() throws Exception {
-		for (String role : new String[]{"ADMIN", null}) {
+		for (String role : new String[]{"ADMIN", "ADMIN CUSTOMER", null}) {
 			String bearer = sign(key, claims -> claims.claim("role", role));
 			mvc.perform(post("/api/v1/wallets").header("Authorization", bearer)).andExpect(status().isForbidden());
 			mvc.perform(get("/api/v1/wallets/me").header("Authorization", bearer)).andExpect(status().isForbidden());
@@ -122,15 +138,33 @@ class WalletSecurityTests {
 		return "Bearer " + token.serialize();
 	}
 
-	@TestComponent
-	@RestController
-	private static class TestEndpoints {
-		@PostMapping("/api/v1/wallets")
-		void open() {
-		}
+	@Test
+	void probeDoesNotCreateAWallet() throws Exception {
+		mvc.perform(options("/api/v1/wallets")).andExpect(status().isOk());
+		verifyNoInteractions(walletService);
+	}
 
-		@GetMapping("/api/v1/wallets/me")
-		void current() {
-		}
+	@Test
+	void rejectsClientSuppliedWalletData() throws Exception {
+		String bearer = sign(key, claims -> claims.claim("role", "CUSTOMER"));
+		mvc.perform(post("/api/v1/wallets").header("Authorization", bearer)
+						.contentType("application/json").content("{\"walletType\":\"MERCHANT\",\"balance\":100}"))
+				.andExpect(status().isBadRequest());
+		verifyNoInteractions(walletService);
+	}
+
+	@Test
+	void returnsProblemDetailsForWalletErrors() throws Exception {
+		UUID owner = UUID.randomUUID();
+		String bearer = sign(key, claims -> claims.subject(owner.toString()));
+		when(walletService.current(owner)).thenThrow(new WalletNotFoundException());
+		when(walletService.open(owner, WalletType.CUSTOMER))
+				.thenThrow(new WalletAlreadyExistsException()).thenThrow(new WalletNumberGenerationException());
+		mvc.perform(get("/api/v1/wallets/me").header("Authorization", bearer))
+				.andExpect(status().isNotFound()).andExpect(jsonPath("$.status").value(404));
+		mvc.perform(post("/api/v1/wallets").header("Authorization", bearer))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.status").value(409));
+		mvc.perform(post("/api/v1/wallets").header("Authorization", bearer))
+				.andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.status").value(503));
 	}
 }
