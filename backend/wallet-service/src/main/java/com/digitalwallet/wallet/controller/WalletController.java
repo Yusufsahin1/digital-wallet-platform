@@ -36,7 +36,7 @@ public class WalletController {
 		}
 		UUID userId = UUID.fromString(jwt.getSubject());
 		WalletType type = WalletType.valueOf(jwt.getClaimAsString("role"));
-		return ResponseEntity.created(URI.create("/api/v1/wallets/me")).body(walletService.open(userId, type));
+		return ResponseEntity.created(URI.create("/api/v1/wallets/me")).body(walletService.openWallet(userId, type));
 	}
 
 	@GetMapping("/me")

@@ -43,22 +43,22 @@ class WalletServiceIT {
 	@Test
 	void eachOwnerCanOnlyOpenAndReadTheirOwnWallet() {
 		assertThatThrownBy(() -> walletService.current(owner)).isInstanceOf(WalletNotFoundException.class);
-		var opened = walletService.open(owner, WalletType.CUSTOMER);
+		var opened = walletService.openWallet(owner, WalletType.CUSTOMER);
 		assertThat(walletService.current(owner).id()).isEqualTo(opened.id());
 		assertThatThrownBy(() -> walletService.current(otherOwner)).isInstanceOf(WalletNotFoundException.class);
-		assertThatThrownBy(() -> walletService.open(owner, WalletType.CUSTOMER))
+		assertThatThrownBy(() -> walletService.openWallet(owner, WalletType.CUSTOMER))
 				.isInstanceOf(WalletAlreadyExistsException.class);
 	}
 
 	@Test
 	void retriesWithAFreshTransactionAfterNumberCollision() {
 		Wallet first = conflictingWallet(otherOwner);
-		Wallet second = Wallet.open(owner, WalletType.CUSTOMER);
+		Wallet second = Wallet.create(owner, WalletType.CUSTOMER);
 		try (var factory = mockStatic(Wallet.class)) {
-			factory.when(() -> Wallet.open(owner, WalletType.CUSTOMER)).thenReturn(first, second);
-			var opened = walletService.open(owner, WalletType.CUSTOMER);
+			factory.when(() -> Wallet.create(owner, WalletType.CUSTOMER)).thenReturn(first, second);
+			var opened = walletService.openWallet(owner, WalletType.CUSTOMER);
 			assertThat(opened.walletNumber()).isEqualTo(second.getWalletNumber());
-			factory.verify(() -> Wallet.open(owner, WalletType.CUSTOMER), times(2));
+			factory.verify(() -> Wallet.create(owner, WalletType.CUSTOMER), times(2));
 		}
 		assertThat(walletService.current(otherOwner).walletNumber()).isEqualTo(first.getWalletNumber());
 		assertThat(walletService.current(owner).walletNumber()).isEqualTo(second.getWalletNumber());
@@ -70,16 +70,16 @@ class WalletServiceIT {
 		Wallet second = conflictingWallet(secondOwner);
 		Wallet third = conflictingWallet(thirdOwner);
 		try (var factory = mockStatic(Wallet.class)) {
-			factory.when(() -> Wallet.open(owner, WalletType.CUSTOMER)).thenReturn(first, second, third);
-			assertThatThrownBy(() -> walletService.open(owner, WalletType.CUSTOMER))
+			factory.when(() -> Wallet.create(owner, WalletType.CUSTOMER)).thenReturn(first, second, third);
+			assertThatThrownBy(() -> walletService.openWallet(owner, WalletType.CUSTOMER))
 					.isInstanceOf(WalletNumberGenerationException.class);
-			factory.verify(() -> Wallet.open(owner, WalletType.CUSTOMER), times(3));
+			factory.verify(() -> Wallet.create(owner, WalletType.CUSTOMER), times(3));
 		}
 		assertThatThrownBy(() -> walletService.current(owner)).isInstanceOf(WalletNotFoundException.class);
 	}
 
 	private Wallet conflictingWallet(UUID existingOwner) {
-		Wallet candidate = Wallet.open(owner, WalletType.CUSTOMER);
+		Wallet candidate = Wallet.create(owner, WalletType.CUSTOMER);
 		jdbcTemplate.update("""
 				INSERT INTO wallets (id, user_id, wallet_number, wallet_type)
 				VALUES (?, ?, ?, 'CUSTOMER')

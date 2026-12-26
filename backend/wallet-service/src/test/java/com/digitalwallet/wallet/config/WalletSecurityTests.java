@@ -96,7 +96,7 @@ class WalletSecurityTests {
 				.andExpect(status().isCreated()).andExpect(header().string("Location", "/api/v1/wallets/me"));
 		mvc.perform(get("/api/v1/wallets/me").header("Authorization", bearer)).andExpect(status().isOk());
 		mvc.perform(get("/api/v1/wallets").header("Authorization", bearer)).andExpect(status().isForbidden());
-		verify(walletService).open(owner, WalletType.valueOf(role));
+		verify(walletService).openWallet(owner, WalletType.valueOf(role));
 		verify(walletService).current(owner);
 	}
 
@@ -158,7 +158,7 @@ class WalletSecurityTests {
 		UUID owner = UUID.randomUUID();
 		String bearer = sign(key, claims -> claims.subject(owner.toString()));
 		when(walletService.current(owner)).thenThrow(new WalletNotFoundException());
-		when(walletService.open(owner, WalletType.CUSTOMER))
+		when(walletService.openWallet(owner, WalletType.CUSTOMER))
 				.thenThrow(new WalletAlreadyExistsException()).thenThrow(new WalletNumberGenerationException());
 		mvc.perform(get("/api/v1/wallets/me").header("Authorization", bearer))
 				.andExpect(status().isNotFound()).andExpect(jsonPath("$.status").value(404));

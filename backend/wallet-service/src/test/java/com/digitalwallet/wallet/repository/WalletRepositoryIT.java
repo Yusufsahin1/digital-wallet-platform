@@ -38,7 +38,7 @@ class WalletRepositoryIT {
 	@Test
 	void loadsTheSameWalletByOwnerAndNumber() {
 		UUID userId = UUID.randomUUID();
-		Wallet wallet = walletRepository.saveAndFlush(Wallet.open(userId, WalletType.MERCHANT));
+		Wallet wallet = walletRepository.saveAndFlush(Wallet.create(userId, WalletType.MERCHANT));
 		entityManager.clear();
 
 		Wallet stored = walletRepository.findByUserId(userId).orElseThrow();
@@ -54,17 +54,17 @@ class WalletRepositoryIT {
 	@Test
 	void closedWalletStillReservesItsOwner() {
 		UUID owner = UUID.randomUUID();
-		Wallet wallet = walletRepository.saveAndFlush(Wallet.open(owner, WalletType.CUSTOMER));
+		Wallet wallet = walletRepository.saveAndFlush(Wallet.create(owner, WalletType.CUSTOMER));
 		jdbcTemplate.update("UPDATE wallets SET status = 'CLOSED' WHERE id = ?", wallet.getId());
 
-		assertThatThrownBy(() -> walletRepository.saveAndFlush(Wallet.open(owner, WalletType.CUSTOMER)))
+		assertThatThrownBy(() -> walletRepository.saveAndFlush(Wallet.create(owner, WalletType.CUSTOMER)))
 				.isInstanceOf(DataIntegrityViolationException.class)
 				.hasStackTraceContaining("wallets_user_id_unique");
 	}
 
 	@Test
 	void rejectsDuplicateNumbersForDifferentOwners() {
-		Wallet wallet = walletRepository.saveAndFlush(Wallet.open(UUID.randomUUID(), WalletType.CUSTOMER));
+		Wallet wallet = walletRepository.saveAndFlush(Wallet.create(UUID.randomUUID(), WalletType.CUSTOMER));
 		assertThatThrownBy(() -> jdbcTemplate.update(
 				"INSERT INTO wallets (id, user_id, wallet_number, wallet_type) VALUES (?, ?, ?, 'MERCHANT')",
 				UUID.randomUUID(), UUID.randomUUID(), wallet.getWalletNumber()))
@@ -88,7 +88,7 @@ class WalletRepositoryIT {
 
 	@Test
 	void customerLimitDoesNotApplyToMerchants() {
-		Wallet wallet = walletRepository.saveAndFlush(Wallet.open(UUID.randomUUID(), WalletType.MERCHANT));
+		Wallet wallet = walletRepository.saveAndFlush(Wallet.create(UUID.randomUUID(), WalletType.MERCHANT));
 		assertThat(jdbcTemplate.update("UPDATE wallets SET balance = 250000.01 WHERE id = ?", wallet.getId()))
 				.isEqualTo(1);
 	}

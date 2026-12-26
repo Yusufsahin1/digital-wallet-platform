@@ -15,7 +15,7 @@ class WalletTest {
 	@Test
 	void opensAnActiveTryWalletWithZeroBalance() {
 		UUID userId = UUID.randomUUID();
-		Wallet wallet = Wallet.open(userId, WalletType.CUSTOMER);
+		Wallet wallet = Wallet.create(userId, WalletType.CUSTOMER);
 
 		assertThat(wallet.getUserId()).isEqualTo(userId);
 		assertThat(wallet.getWalletType()).isEqualTo(WalletType.CUSTOMER);
@@ -27,7 +27,7 @@ class WalletTest {
 
 	@Test
 	void requiresAnOwnerAndWalletType() {
-		assertThatNullPointerException().isThrownBy(() -> Wallet.open(null, WalletType.CUSTOMER));
-		assertThatNullPointerException().isThrownBy(() -> Wallet.open(UUID.randomUUID(), null));
+		assertThatNullPointerException().isThrownBy(() -> Wallet.create(null, WalletType.CUSTOMER));
+		assertThatNullPointerException().isThrownBy(() -> Wallet.create(UUID.randomUUID(), null));
 	}
 }

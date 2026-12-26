@@ -30,11 +30,11 @@ public class WalletService {
 		creationTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 	}
 
-	public WalletResponse open(UUID userId, WalletType type) {
+	public WalletResponse openWallet(UUID userId, WalletType type) {
 		for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
 			try {
 				return creationTransaction.execute(status -> {
-					Wallet wallet = Wallet.open(userId, type);
+					Wallet wallet = Wallet.create(userId, type);
 					return WalletResponse.from(walletRepository.saveAndFlush(wallet));
 				});
 			} catch (DataIntegrityViolationException exception) {

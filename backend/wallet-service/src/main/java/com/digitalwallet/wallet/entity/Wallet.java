@@ -59,7 +59,7 @@ public class Wallet {
 	protected Wallet() {
 	}
 
-	public static Wallet open(UUID userId, WalletType walletType) {
+	public static Wallet create(UUID userId, WalletType walletType) {
 		Wallet wallet = new Wallet();
 		wallet.userId = Objects.requireNonNull(userId);
 		wallet.walletType = Objects.requireNonNull(walletType);
