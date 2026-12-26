@@ -72,6 +72,16 @@ docker compose exec wallet-service curl -i -X OPTIONS http://127.0.0.1:8082/api/
 
 Each owner UUID can have one TRY wallet, including closed wallets. Each wallet has a separate 12-digit number for transfers. Balances start at zero and use two decimal places. The customer balance limit is TRY 250,000.00.
 
+### Ledger storage
+
+Flyway V2 creates one TRY system account and a ledger account for each existing wallet. Migration stops if any existing balance is nonzero. Reconcile those balances before migrating. Wallets opened after V2 will need an account when the posting service is integrated.
+
+Each transaction has two entries on distinct accounts. The source posts the negative amount and the destination posts the positive amount. Deposits originate at the system account and withdrawals end there. PostgreSQL checks both entries against the transaction amount at commit. A unique index prevents adding a third entry later. Direct updates, deletes and truncation are blocked by triggers. A reversal records the opposite entries once and preserves the original transaction.
+
+Ledger amounts use PostgreSQL `NUMERIC` with explicit precision and range checks so fractional kuruş are rejected before rounding. Ledger storage alone does not update wallet balances or check available funds.
+
+### Wallet tests
+
 Run `.\mvnw.cmd verify` from `backend/wallet-service` with JDK 21 for the entity, controller, security and context tests. To include repository and service integration tests, set `WALLET_TEST_DB_URL` and `WALLET_TEST_DB_PASSWORD` for a dedicated PostgreSQL test database owned by `wallet_app`. Flyway applies the migrations. Repository tests roll back their changes. Service tests remove their committed fixtures after each test.
 
 ```powershell
