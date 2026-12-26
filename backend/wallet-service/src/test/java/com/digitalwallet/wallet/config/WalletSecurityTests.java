@@ -12,6 +12,7 @@ import com.digitalwallet.wallet.enums.WalletType;
 import com.digitalwallet.wallet.exception.WalletAlreadyExistsException;
 import com.digitalwallet.wallet.exception.WalletNotFoundException;
 import com.digitalwallet.wallet.exception.WalletNumberGenerationException;
+import com.digitalwallet.wallet.ledger.service.LedgerService;
 import com.digitalwallet.wallet.service.WalletService;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -60,6 +61,9 @@ class WalletSecurityTests {
 
 	@MockitoBean
 	private WalletService walletService;
+
+	@MockitoBean
+	private LedgerService ledgerService;
 
 	@DynamicPropertySource
 	static void configureKeys(DynamicPropertyRegistry registry) throws IOException, JOSEException {

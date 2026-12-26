@@ -8,6 +8,7 @@ import com.digitalwallet.wallet.enums.WalletType;
 import com.digitalwallet.wallet.exception.WalletAlreadyExistsException;
 import com.digitalwallet.wallet.exception.WalletNotFoundException;
 import com.digitalwallet.wallet.exception.WalletNumberGenerationException;
+import com.digitalwallet.wallet.ledger.service.LedgerService;
 import com.digitalwallet.wallet.repository.WalletRepository;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -22,10 +23,13 @@ public class WalletService {
 	private static final int MAX_ATTEMPTS = 3;
 
 	private final WalletRepository walletRepository;
+	private final LedgerService ledgerService;
 	private final TransactionTemplate creationTransaction;
 
-	public WalletService(WalletRepository walletRepository, PlatformTransactionManager transactionManager) {
+	public WalletService(WalletRepository walletRepository, LedgerService ledgerService,
+			PlatformTransactionManager transactionManager) {
 		this.walletRepository = walletRepository;
+		this.ledgerService = ledgerService;
 		creationTransaction = new TransactionTemplate(transactionManager);
 		creationTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 	}
@@ -34,8 +38,9 @@ public class WalletService {
 		for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
 			try {
 				return creationTransaction.execute(status -> {
-					Wallet wallet = Wallet.create(userId, type);
-					return WalletResponse.from(walletRepository.saveAndFlush(wallet));
+					Wallet wallet = walletRepository.saveAndFlush(Wallet.create(userId, type));
+					ledgerService.createWalletAccount(wallet.getId());
+					return WalletResponse.from(wallet);
 				});
 			} catch (DataIntegrityViolationException exception) {
 				// PostgreSQL requires a rollback before another insert can succeed.

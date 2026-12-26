@@ -74,15 +74,15 @@ Each owner UUID can have one TRY wallet, including closed wallets. Each wallet h
 
 ### Ledger storage
 
-Flyway V2 creates one TRY system account and a ledger account for each existing wallet. Migration stops if any existing balance is nonzero. Reconcile those balances before migrating. Wallets opened after V2 will need an account when the posting service is integrated.
+Flyway V2 creates one TRY system account and a ledger account for each existing zero-balance wallet. V3 fills missing accounts for wallets opened since V2. Both migrations stop if a wallet needing a ledger account has a nonzero balance. Reconcile its history before migrating. Wallet creation now saves the wallet and its ledger account in the same transaction.
 
 Each transaction has two entries on distinct accounts. The source posts the negative amount and the destination posts the positive amount. Deposits originate at the system account and withdrawals end there. PostgreSQL checks both entries against the transaction amount at commit. A unique index prevents adding a third entry later. Direct updates, deletes and truncation are blocked by triggers. A reversal records the opposite entries once and preserves the original transaction.
 
-Ledger amounts use PostgreSQL `NUMERIC` with explicit precision and range checks so fractional kuruş are rejected before rounding. Ledger storage alone does not update wallet balances or check available funds.
+Ledger amounts use PostgreSQL `NUMERIC` with explicit precision and range checks so fractional kuruş are rejected before rounding. `LedgerService` records both sides of deposits, withdrawals and transfers inside the caller's transaction. It requires an active transaction. The caller is responsible for checking funds and updating wallet balances. These posting methods have no public endpoints yet.
 
 ### Wallet tests
 
-Run `.\mvnw.cmd verify` from `backend/wallet-service` with JDK 21 for the entity, controller, security and context tests. To include repository and service integration tests, set `WALLET_TEST_DB_URL` and `WALLET_TEST_DB_PASSWORD` for a dedicated PostgreSQL test database owned by `wallet_app`. Flyway applies the migrations. Repository tests roll back their changes. Service tests remove their committed fixtures after each test.
+Run `.\mvnw.cmd verify` from `backend/wallet-service` with JDK 21 for the entity, controller, security and context tests. To include repository and service integration tests, set `WALLET_TEST_DB_URL` and `WALLET_TEST_DB_PASSWORD` for a dedicated PostgreSQL test database owned by `wallet_app`. Flyway applies the migrations. Repository tests roll back their changes. Service tests create a private schema and drop it after the test class finishes.
 
 ```powershell
 .\mvnw.cmd "-Dtest=*Test,*Tests,*IT" verify
