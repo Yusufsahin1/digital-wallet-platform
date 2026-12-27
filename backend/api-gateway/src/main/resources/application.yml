@@ -20,10 +20,10 @@ spring:
               predicates:
                 - Path=/api/v1/users/me
                 - Method=GET
-            - id: open-wallet
+            - id: wallet-commands
               uri: lb://wallet-service
               predicates:
-                - Path=/api/v1/wallets
+                - Path=/api/v1/wallets,/api/v1/wallets/me/deposits,/api/v1/wallets/me/withdrawals
                 - Method=POST
             - id: current-wallet
               uri: lb://wallet-service

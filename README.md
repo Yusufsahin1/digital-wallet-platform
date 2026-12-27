@@ -78,11 +78,23 @@ Flyway V2 creates one TRY system account and a ledger account for each existing 
 
 Each transaction has two entries on distinct accounts. The source posts the negative amount and the destination posts the positive amount. Deposits originate at the system account and withdrawals end there. PostgreSQL checks both entries against the transaction amount at commit. A unique index prevents adding a third entry later. Direct updates, deletes and truncation are blocked by triggers. A reversal records the opposite entries once and preserves the original transaction.
 
-Ledger amounts use PostgreSQL `NUMERIC` with explicit precision and range checks so fractional kuruş are rejected before rounding. `LedgerService` records both sides of deposits, withdrawals and transfers inside the caller's transaction. It requires an active transaction. The caller is responsible for checking funds and updating wallet balances. These posting methods have no public endpoints yet.
+Ledger amounts use PostgreSQL `NUMERIC` with explicit precision and range checks so fractional kuruş are rejected before rounding. `LedgerService` records both sides of deposits, withdrawals and transfers inside the caller's transaction. It requires an active transaction. The caller is responsible for checking funds and updating wallet balances. Transfers have no public endpoint yet.
 
 ### Deposits and withdrawals
 
-`WalletTransactionService` accepts deposits and withdrawals of TRY 1.00 through 50,000.00 for active customer and merchant wallets. It rejects fractional kuruş, overdrafts and deposits above the customer balance cap. These operations are currently available at the service layer only.
+Active customer and merchant wallets accept simulated deposits and withdrawals of TRY 1.00 through 50,000.00. Send a JSON object containing only a numeric `amount`. The API accepts `100.500` and rejects `100.555` because it exceeds whole kuruş precision.
+
+After opening a wallet, reuse `$wallets` and `$bearer` from the example above. Generate a new key for each new operation. To retry a request, rerun only its `Invoke-RestMethod` line.
+
+```powershell
+$deposit = $bearer + @{ 'Idempotency-Key' = [guid]::NewGuid().ToString() }
+Invoke-RestMethod -Method Post -Uri "$wallets/me/deposits" -Headers $deposit -ContentType 'application/json' -Body '{"amount":100.50}'
+
+$withdrawal = $bearer + @{ 'Idempotency-Key' = [guid]::NewGuid().ToString() }
+Invoke-RestMethod -Method Post -Uri "$wallets/me/withdrawals" -Headers $withdrawal -ContentType 'application/json' -Body '{"amount":25}'
+```
+
+Success returns HTTP 200 with `transactionId`, `transactionType`, `amount`, `balanceAfter` and `currency`. Invalid amounts, malformed JSON and missing or invalid keys return 400. A missing wallet returns 404. Key conflicts, inactive wallets, insufficient funds and deposits above the customer balance cap return 409.
 
 Each request requires a UUID idempotency key. The service locks the wallet row before checking for an existing receipt. A successful transaction commits the balance change, both ledger entries and the receipt together. Reusing the key on the same wallet with the same operation and amount returns the original transaction ID and balance after that operation. A different amount or operation conflicts. Rolled-back attempts leave no receipt.
 

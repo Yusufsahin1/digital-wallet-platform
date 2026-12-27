@@ -74,7 +74,12 @@ class ApiGatewayApplicationTests {
 		assertThat(send("GET", "/api/v1/wallets/me", token).statusCode()).isEqualTo(204);
 		assertThat(send("GET", "/api/v1/wallets", token).statusCode()).isEqualTo(404);
 		assertThat(send("POST", "/api/v1/wallets/me", token).statusCode()).isEqualTo(404);
-		assertThat(walletRequests.get()).isEqualTo(before + 2);
+		for (String path : new String[]{"/api/v1/wallets/me/deposits", "/api/v1/wallets/me/withdrawals"}) {
+			assertThat(send("POST", path, token).statusCode()).isEqualTo(204);
+			assertThat(send("POST", path, null).statusCode()).isEqualTo(401);
+			assertThat(send("GET", path, token).statusCode()).isEqualTo(404);
+		}
+		assertThat(walletRequests.get()).isEqualTo(before + 4);
 	}
 
 	@Test

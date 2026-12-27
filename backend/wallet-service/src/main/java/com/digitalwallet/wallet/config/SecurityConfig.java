@@ -65,7 +65,8 @@ public class SecurityConfig {
 				.authorizeHttpRequests(auth -> auth
 						.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 						.requestMatchers(HttpMethod.OPTIONS, "/api/v1/wallets").permitAll()
-						.requestMatchers(HttpMethod.POST, "/api/v1/wallets").hasAnyRole("CUSTOMER", "MERCHANT")
+						.requestMatchers(HttpMethod.POST, "/api/v1/wallets", "/api/v1/wallets/me/deposits",
+								"/api/v1/wallets/me/withdrawals").hasAnyRole("CUSTOMER", "MERCHANT")
 						.requestMatchers(HttpMethod.GET, "/api/v1/wallets/me").hasAnyRole("CUSTOMER", "MERCHANT")
 						.anyRequest().denyAll())
 				.oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt

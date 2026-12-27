@@ -1,6 +1,7 @@
 package com.digitalwallet.wallet.config;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -8,10 +9,14 @@ import java.util.Date;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import com.digitalwallet.wallet.dto.WalletTransactionResult;
 import com.digitalwallet.wallet.enums.WalletType;
+import com.digitalwallet.wallet.exception.IdempotencyConflictException;
+import com.digitalwallet.wallet.exception.InsufficientBalanceException;
 import com.digitalwallet.wallet.exception.WalletAlreadyExistsException;
 import com.digitalwallet.wallet.exception.WalletNotFoundException;
 import com.digitalwallet.wallet.exception.WalletNumberGenerationException;
+import com.digitalwallet.wallet.ledger.enums.TransactionType;
 import com.digitalwallet.wallet.ledger.service.LedgerService;
 import com.digitalwallet.wallet.service.WalletService;
 import com.digitalwallet.wallet.service.WalletTransactionService;
@@ -59,6 +64,8 @@ class WalletSecurityTests {
 	private static RSAKey key;
 	private static HttpServer jwks;
 	private MockMvc mvc;
+	private static final String DEPOSITS = "/api/v1/wallets/me/deposits";
+	private static final String WITHDRAWALS = "/api/v1/wallets/me/withdrawals";
 
 	@MockitoBean
 	private WalletService walletService;
@@ -129,6 +136,74 @@ class WalletSecurityTests {
 		reject(sign(key, claims -> claims.subject("invalid")));
 		reject(sign(key, claims -> claims.expirationTime(null)));
 		reject(sign(key, claims -> claims.expirationTime(Date.from(Instant.now().minusSeconds(1)))));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"CUSTOMER", "MERCHANT"})
+	void postsTransactionsForAuthenticatedOwner(String role) throws Exception {
+		UUID owner = UUID.randomUUID();
+		String bearer = sign(key, claims -> claims.subject(owner.toString()).claim("role", role));
+		UUID depositKey = UUID.randomUUID();
+		UUID withdrawalKey = UUID.randomUUID();
+		BigDecimal amount = new BigDecimal("100.5");
+		var receipt = new WalletTransactionResult(UUID.randomUUID(), TransactionType.DEPOSIT, amount, amount, "TRY");
+		when(walletTransactionService.deposit(owner, depositKey, amount)).thenReturn(receipt);
+		mvc.perform(post(DEPOSITS).header("Authorization", bearer).header("Idempotency-Key", depositKey.toString())
+						.contentType("application/json").content("{\"amount\":100.500}"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.transactionId").value(receipt.transactionId().toString()))
+				.andExpect(jsonPath("$.balanceAfter").value(100.5));
+		mvc.perform(post(WITHDRAWALS).header("Authorization", bearer).header("Idempotency-Key", withdrawalKey.toString())
+						.contentType("application/json").content("{\"amount\":1.00}"))
+				.andExpect(status().isOk());
+		verify(walletTransactionService).withdraw(owner, withdrawalKey, BigDecimal.ONE);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"{}", "{\"amount\":null}", "{\"amount\":0.99}", "{\"amount\":50000.01}",
+			"{\"amount\":100.555}", "{\"amount\":\"10\"}", "{\"amount\":1,\"userId\":5}",
+			"{\"amount\":1,\"amount\":2}", "{\"amount\":1} {}"})
+	void rejectsInvalidTransactionBody(String body) throws Exception {
+		mvc.perform(post(DEPOSITS).header("Authorization", sign(key, c -> {}))
+						.header("Idempotency-Key", UUID.randomUUID().toString()).contentType("application/json").content(body))
+				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.status").value(400));
+		verifyNoInteractions(walletTransactionService);
+	}
+
+	@Test
+	void requiresOneFullUuid() throws Exception {
+		String bearer = sign(key, c -> {});
+		String id = UUID.randomUUID().toString();
+		for (String[] keys : new String[][]{{}, {"1-2-3-4-5"}, {id, id}}) {
+			var request = post(DEPOSITS).header("Authorization", bearer);
+			for (String value : keys) request.header("Idempotency-Key", value);
+			mvc.perform(request.contentType("application/json").content("{\"amount\":50000}"))
+					.andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail")
+							.value("Provide one UUID in the Idempotency-Key header."));
+		}
+		verifyNoInteractions(walletTransactionService);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {DEPOSITS, WITHDRAWALS})
+	void rejectsAnonymousAndAdminTransactions(String path) throws Exception {
+		mvc.perform(post(path)).andExpect(status().isUnauthorized());
+		mvc.perform(post(path).header("Authorization", sign(key, c -> c.claim("role", "ADMIN"))))
+				.andExpect(status().isForbidden());
+		verifyNoInteractions(walletTransactionService);
+	}
+
+	@Test
+	void returnsConflictForInsufficientBalanceAndKeyReuse() throws Exception {
+		UUID owner = UUID.randomUUID();
+		UUID id = UUID.randomUUID();
+		String bearer = sign(key, c -> c.subject(owner.toString()));
+		when(walletTransactionService.withdraw(owner, id, BigDecimal.ONE))
+				.thenThrow(new InsufficientBalanceException()).thenThrow(new IdempotencyConflictException());
+		for (int i = 0; i < 2; i++) {
+			mvc.perform(post(WITHDRAWALS).header("Authorization", bearer).header("Idempotency-Key", id.toString())
+							.contentType("application/json").content("{\"amount\":1}"))
+					.andExpect(status().isConflict()).andExpect(jsonPath("$.status").value(409));
+		}
 	}
 
 	private void reject(String bearer) throws Exception {
