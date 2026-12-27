@@ -80,6 +80,12 @@ Each transaction has two entries on distinct accounts. The source posts the nega
 
 Ledger amounts use PostgreSQL `NUMERIC` with explicit precision and range checks so fractional kuruş are rejected before rounding. `LedgerService` records both sides of deposits, withdrawals and transfers inside the caller's transaction. It requires an active transaction. The caller is responsible for checking funds and updating wallet balances. These posting methods have no public endpoints yet.
 
+### Deposits and withdrawals
+
+`WalletTransactionService` accepts deposits and withdrawals of TRY 1.00 through 50,000.00 for active customer and merchant wallets. It rejects fractional kuruş, overdrafts and deposits above the customer balance cap. These operations are currently available at the service layer only.
+
+Each request requires a UUID idempotency key. The service locks the wallet row before checking for an existing receipt. A successful transaction commits the balance change, both ledger entries and the receipt together. Reusing the key on the same wallet with the same operation and amount returns the original transaction ID and balance after that operation. A different amount or operation conflicts. Rolled-back attempts leave no receipt.
+
 ### Wallet tests
 
 Run `.\mvnw.cmd verify` from `backend/wallet-service` with JDK 21 for the entity, controller, security and context tests. To include repository and service integration tests, set `WALLET_TEST_DB_URL` and `WALLET_TEST_DB_PASSWORD` for a dedicated PostgreSQL test database owned by `wallet_app`. Flyway applies the migrations. Repository tests roll back their changes. Service tests create a private schema and drop it after the test class finishes.

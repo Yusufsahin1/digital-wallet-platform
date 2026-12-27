@@ -14,6 +14,7 @@ import com.digitalwallet.wallet.exception.WalletNotFoundException;
 import com.digitalwallet.wallet.exception.WalletNumberGenerationException;
 import com.digitalwallet.wallet.ledger.service.LedgerService;
 import com.digitalwallet.wallet.service.WalletService;
+import com.digitalwallet.wallet.service.WalletTransactionService;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -61,6 +62,9 @@ class WalletSecurityTests {
 
 	@MockitoBean
 	private WalletService walletService;
+
+	@MockitoBean
+	private WalletTransactionService walletTransactionService;
 
 	@MockitoBean
 	private LedgerService ledgerService;

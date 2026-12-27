@@ -2,6 +2,7 @@ package com.digitalwallet.wallet;
 
 import com.digitalwallet.wallet.ledger.service.LedgerService;
 import com.digitalwallet.wallet.service.WalletService;
+import com.digitalwallet.wallet.service.WalletTransactionService;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
@@ -14,6 +15,9 @@ class WalletServiceApplicationTests {
 
 	@MockitoBean
 	private WalletService walletService;
+
+	@MockitoBean
+	private WalletTransactionService walletTransactionService;
 
 	@MockitoBean
 	private LedgerService ledgerService;

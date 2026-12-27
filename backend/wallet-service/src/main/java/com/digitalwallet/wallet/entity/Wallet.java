@@ -1,6 +1,7 @@
 package com.digitalwallet.wallet.entity;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;
@@ -9,6 +10,10 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import com.digitalwallet.wallet.enums.WalletStatus;
 import com.digitalwallet.wallet.enums.WalletType;
+import com.digitalwallet.wallet.exception.BalanceLimitExceededException;
+import com.digitalwallet.wallet.exception.InactiveWalletException;
+import com.digitalwallet.wallet.exception.InsufficientBalanceException;
+import com.digitalwallet.wallet.exception.InvalidAmountException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -23,6 +28,9 @@ import org.hibernate.annotations.UpdateTimestamp;
 @Entity
 @Table(name = "wallets")
 public class Wallet {
+
+	private static final BigDecimal MAX_CASH_AMOUNT = new BigDecimal("50000.00");
+	private static final BigDecimal CUSTOMER_BALANCE_LIMIT = new BigDecimal("250000.00");
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.UUID)
@@ -69,6 +77,34 @@ public class Wallet {
 		wallet.currency = "TRY";
 		wallet.status = WalletStatus.ACTIVE;
 		return wallet;
+	}
+
+	public void deposit(BigDecimal amount) {
+		BigDecimal updated = balance.add(checkedCashAmount(amount));
+		if (updated.precision() > 19 || (walletType == WalletType.CUSTOMER
+				&& updated.compareTo(CUSTOMER_BALANCE_LIMIT) > 0)) {
+			throw new BalanceLimitExceededException();
+		}
+		balance = updated;
+	}
+
+	public void withdraw(BigDecimal amount) {
+		BigDecimal updated = balance.subtract(checkedCashAmount(amount));
+		if (updated.signum() < 0) {
+			throw new InsufficientBalanceException();
+		}
+		balance = updated;
+	}
+
+	private BigDecimal checkedCashAmount(BigDecimal amount) {
+		if (status != WalletStatus.ACTIVE) {
+			throw new InactiveWalletException();
+		}
+		if (amount == null || amount.compareTo(BigDecimal.ONE) < 0
+				|| amount.compareTo(MAX_CASH_AMOUNT) > 0 || amount.stripTrailingZeros().scale() > 2) {
+			throw new InvalidAmountException();
+		}
+		return amount.setScale(2, RoundingMode.UNNECESSARY);
 	}
 
 	public UUID getId() {
