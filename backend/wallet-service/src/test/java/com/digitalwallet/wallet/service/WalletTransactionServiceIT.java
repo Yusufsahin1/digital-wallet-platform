@@ -4,18 +4,21 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.IntFunction;
 
 import com.digitalwallet.wallet.enums.WalletType;
+import com.digitalwallet.wallet.exception.BalanceLimitExceededException;
 import com.digitalwallet.wallet.exception.IdempotencyConflictException;
 import com.digitalwallet.wallet.exception.InactiveWalletException;
 import com.digitalwallet.wallet.exception.InsufficientBalanceException;
 import com.digitalwallet.wallet.exception.InvalidTransferException;
 import com.digitalwallet.wallet.exception.WalletNotFoundException;
 import com.digitalwallet.wallet.ledger.enums.TransactionType;
+import com.digitalwallet.wallet.repository.WalletRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -52,6 +55,7 @@ class WalletTransactionServiceIT {
 	}
 
 	@Autowired private WalletService walletService;
+	@Autowired private WalletRepository walletRepository;
 	@Autowired private WalletTransactionService service;
 	@Autowired private TransactionTemplate transaction;
 	@Autowired private EntityManager entityManager;
@@ -223,9 +227,137 @@ class WalletTransactionServiceIT {
 	}
 
 	@Test
+	void transferQueryLocksBothRowsUntilTransactionEnds() {
+		var sender = walletService.openWallet(owner, WalletType.CUSTOMER);
+		var recipient = walletService.openWallet(UUID.randomUUID(), WalletType.CUSTOMER);
+		var unrelated = walletService.openWallet(UUID.randomUUID(), WalletType.CUSTOMER);
+		String probe = "SELECT id FROM wallets WHERE id IN (?, ?, ?) FOR UPDATE SKIP LOCKED";
+		try (var pool = newFixedThreadPool(1)) {
+			transaction.executeWithoutResult(status -> {
+				var locked = walletRepository.findTransferWalletsForUpdate(owner, recipient.walletNumber());
+				assertThat(locked).extracting(w -> w.getId().toString()).hasSize(2).isSorted();
+				// A separate thread uses a different connection from the transaction holding the locks.
+				var available = CompletableFuture.supplyAsync(() ->
+						jdbc.queryForList(probe, UUID.class, sender.id(), recipient.id(), unrelated.id()), pool);
+				assertThat(available.orTimeout(10, TimeUnit.SECONDS).join()).containsExactly(unrelated.id());
+			});
+		}
+		assertThat(jdbc.queryForList(probe, UUID.class, sender.id(), recipient.id(), unrelated.id()))
+				.containsExactlyInAnyOrder(sender.id(), recipient.id(), unrelated.id());
+	}
+
+	@Test
+	void concurrentTransferRetriesShareOneReceiptAndOneCredit() throws Exception {
+		walletService.openWallet(owner, WalletType.CUSTOMER);
+		UUID recipient = UUID.randomUUID();
+		String number = walletService.openWallet(recipient, WalletType.CUSTOMER).walletNumber();
+		service.deposit(owner, UUID.randomUUID(), BigDecimal.TEN);
+
+		var results = race(5, i -> service.transfer(owner, key, number, BigDecimal.ONE));
+
+		assertThat(results).containsOnly(results.getFirst());
+		assertThat(service.history(recipient, 0, 20).items()).singleElement()
+				.satisfies(item -> assertThat(item.transactionId()).isEqualTo(results.getFirst().transactionId()));
+		assertWalletState(owner, "9.00", 2, 2);
+		assertWalletState(recipient, "1.00", 1, 0);
+	}
+
+	@Test
+	void concurrentTransfersWithOneKeyCannotCreditDifferentRecipients() throws Exception {
+		walletService.openWallet(owner, WalletType.CUSTOMER);
+		service.deposit(owner, UUID.randomUUID(), BigDecimal.TEN);
+		var recipients = List.of(UUID.randomUUID(), UUID.randomUUID());
+		var numbers = recipients.stream().map(id -> walletService.openWallet(id, WalletType.CUSTOMER).walletNumber())
+				.toList();
+
+		var results = race(2, i -> {
+			try {
+				service.transfer(owner, key, numbers.get(i), BigDecimal.ONE);
+				return true;
+			} catch (IdempotencyConflictException expected) {
+				return false;
+			}
+		});
+
+		assertThat(results).containsExactlyInAnyOrder(true, false);
+		assertWalletState(owner, "9.00", 2, 2);
+		assertWalletState(recipients.get(results.indexOf(true)), "1.00", 1, 0);
+		assertWalletState(recipients.get(results.indexOf(false)), "0.00", 0, 0);
+	}
+
+	@Test
+	void competingTransfersCannotSpendTheSameBalanceTwice() throws Exception {
+		walletService.openWallet(owner, WalletType.CUSTOMER);
+		service.deposit(owner, UUID.randomUUID(), new BigDecimal("1000"));
+		var recipients = List.of(UUID.randomUUID(), UUID.randomUUID());
+		var numbers = recipients.stream().map(id -> walletService.openWallet(id, WalletType.CUSTOMER).walletNumber())
+				.toList();
+
+		var results = race(2, i -> {
+			try {
+				service.transfer(owner, UUID.randomUUID(), numbers.get(i), new BigDecimal("800"));
+				return true;
+			} catch (InsufficientBalanceException expected) {
+				return false;
+			}
+		});
+
+		assertThat(results).containsExactlyInAnyOrder(true, false);
+		assertWalletState(owner, "200.00", 2, 2);
+		assertWalletState(recipients.get(results.indexOf(true)), "800.00", 1, 0);
+		assertWalletState(recipients.get(results.indexOf(false)), "0.00", 0, 0);
+	}
+
+	@Test
+	void concurrentCreditsCannotExceedRecipientLimit() throws Exception {
+		String number = walletService.openWallet(owner, WalletType.CUSTOMER).walletNumber();
+		for (int i = 0; i < 4; i++) {
+			service.deposit(owner, UUID.randomUUID(), new BigDecimal("50000"));
+		}
+		service.deposit(owner, UUID.randomUUID(), new BigDecimal("49999"));
+		var senders = List.of(UUID.randomUUID(), UUID.randomUUID());
+		for (UUID sender : senders) {
+			walletService.openWallet(sender, WalletType.CUSTOMER);
+			service.deposit(sender, UUID.randomUUID(), BigDecimal.ONE);
+		}
+
+		var results = race(2, i -> {
+			try {
+				service.transfer(senders.get(i), UUID.randomUUID(), number, BigDecimal.ONE);
+				return true;
+			} catch (BalanceLimitExceededException expected) {
+				return false;
+			}
+		});
+
+		assertThat(results).containsExactlyInAnyOrder(true, false);
+		assertWalletState(owner, "250000.00", 6, 5);
+		assertWalletState(senders.get(results.indexOf(true)), "0.00", 2, 2);
+		assertWalletState(senders.get(results.indexOf(false)), "1.00", 1, 1);
+	}
+
+	@Test
+	void oppositeTransfersCompleteWithIndependentSenderKeys() throws Exception {
+		UUID other = UUID.randomUUID();
+		String first = walletService.openWallet(owner, WalletType.CUSTOMER).walletNumber();
+		String second = walletService.openWallet(other, WalletType.CUSTOMER).walletNumber();
+		service.deposit(owner, UUID.randomUUID(), BigDecimal.TEN);
+		service.deposit(other, UUID.randomUUID(), BigDecimal.TEN);
+
+		// The same key is independent for different sending wallets.
+		var results = race(2, i -> i == 0
+				? service.transfer(owner, key, second, new BigDecimal("4"))
+				: service.transfer(other, key, first, BigDecimal.ONE));
+
+		assertThat(results.getFirst().transactionId()).isNotEqualTo(results.getLast().transactionId());
+		assertWalletState(owner, "7.00", 3, 2);
+		assertWalletState(other, "13.00", 3, 2);
+	}
+
+	@Test
 	void concurrentRetriesPostOnlyOnce() throws Exception {
 		walletService.openWallet(owner, WalletType.CUSTOMER);
-		var results = race(5, () -> service.deposit(owner, key, BigDecimal.TEN));
+		var results = race(5, i -> service.deposit(owner, key, BigDecimal.TEN));
 		assertThat(results).containsOnly(results.getFirst());
 		assertState("10.00", 1);
 	}
@@ -234,7 +366,7 @@ class WalletTransactionServiceIT {
 	void competingWithdrawalsCannotSpendTheSameMoneyTwice() throws Exception {
 		walletService.openWallet(owner, WalletType.CUSTOMER);
 		service.deposit(owner, key, new BigDecimal("1000"));
-		var results = race(2, () -> {
+		var results = race(2, i -> {
 			try {
 				service.withdraw(owner, UUID.randomUUID(), new BigDecimal("800"));
 				return true;
@@ -247,29 +379,34 @@ class WalletTransactionServiceIT {
 	}
 
 	private void assertState(String balance, int count) {
-		var wallet = walletService.current(owner);
+		assertWalletState(owner, balance, count, count);
+	}
+
+	private void assertWalletState(UUID userId, String balance, int entries, int receipts) {
+		var wallet = walletService.current(userId);
 		UUID walletId = wallet.id();
 		assertThat(wallet.balance()).isEqualByComparingTo(balance);
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM wallet_receipts WHERE wallet_id = ?",
-				Integer.class, walletId)).isEqualTo(count);
+				Integer.class, walletId)).isEqualTo(receipts);
 		assertThat(jdbc.queryForObject("""
 				SELECT count(*) FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
 				WHERE a.wallet_id = ?
-				""", Integer.class, walletId)).isEqualTo(count);
+				""", Integer.class, walletId)).isEqualTo(entries);
 		assertThat(jdbc.queryForObject("""
 				SELECT coalesce(sum(e.amount), 0) FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
 				WHERE a.wallet_id = ?
 				""", BigDecimal.class, walletId)).isEqualByComparingTo(balance);
 	}
 
-	private static <T> List<T> race(int workers, Callable<T> operation) throws Exception {
+	private static <T> List<T> race(int workers, IntFunction<T> operation) throws Exception {
 		var barrier = new CyclicBarrier(workers);
 		try (var pool = newFixedThreadPool(workers)) {
 			List<Future<T>> tasks = new ArrayList<>();
 			for (int i = 0; i < workers; i++) {
+				int worker = i;
 				tasks.add(pool.submit(() -> {
 					barrier.await(10, TimeUnit.SECONDS);
-					return operation.call();
+					return operation.apply(worker);
 				}));
 			}
 			List<T> results = new ArrayList<>();

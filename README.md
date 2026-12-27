@@ -135,6 +135,14 @@ Run `.\mvnw.cmd verify` from `backend/wallet-service` with JDK 21 for the entity
 .\mvnw.cmd "-Dtest=*Test,*Tests,*IT" verify
 ```
 
+To run only the transaction service integration tests with the same database settings, use the following command.
+
+```powershell
+.\mvnw.cmd "-Dtest=WalletTransactionServiceIT" test
+```
+
+The suite checks that a second PostgreSQL connection can lock an unrelated wallet while both transfer wallets are locked, then access all three after commit. Concurrent requests exercise retries, conflicting recipients, competing debits, the receiving wallet's balance cap and opposite transfer directions. The tests compare each wallet's balance with its signed ledger total and check receipt counts separately because only the sender receives a transfer receipt.
+
 ## Discovery server
 
 The Eureka server runs locally with JDK 21. From the repository root, use the Maven Wrapper in PowerShell.
