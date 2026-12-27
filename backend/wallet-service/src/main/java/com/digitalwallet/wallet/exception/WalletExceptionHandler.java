@@ -9,9 +9,17 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestControllerAdvice(assignableTypes = {WalletController.class, WalletTransactionController.class})
 public class WalletExceptionHandler {
+
+	@ExceptionHandler({HandlerMethodValidationException.class, MethodArgumentTypeMismatchException.class})
+	public ProblemDetail invalidPagination() {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+				"Use an integer page from 0 to 1000000 and size from 1 to 100.");
+	}
 
 	@ExceptionHandler({MissingRequestHeaderException.class, InvalidIdempotencyKeyException.class})
 	public ProblemDetail invalidKey() {

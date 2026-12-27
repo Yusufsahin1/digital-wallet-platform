@@ -57,7 +57,8 @@ public class SecurityConfig {
 	SecurityWebFilterChain protectedEndpoints(ServerHttpSecurity http, ReactiveJwtDecoder decoder) {
 		return stateless(http)
 				.securityMatcher(ServerWebExchangeMatchers.matchers(
-						ServerWebExchangeMatchers.pathMatchers(HttpMethod.GET, "/api/v1/users/me", "/api/v1/wallets/me"),
+						ServerWebExchangeMatchers.pathMatchers(HttpMethod.GET, "/api/v1/users/me", "/api/v1/wallets/me",
+								"/api/v1/wallets/me/transactions"),
 						ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/v1/wallets",
 								"/api/v1/wallets/me/deposits", "/api/v1/wallets/me/withdrawals")))
 				.authorizeExchange(auth -> auth.anyExchange().authenticated())

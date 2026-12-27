@@ -98,6 +98,19 @@ Success returns HTTP 200 with `transactionId`, `transactionType`, `amount`, `bal
 
 Each request requires a UUID idempotency key. The service locks the wallet row before checking for an existing receipt. A successful transaction commits the balance change, both ledger entries and the receipt together. Reusing the key on the same wallet with the same operation and amount returns the original transaction ID and balance after that operation. A different amount or operation conflicts. Rolled-back attempts leave no receipt.
 
+### Transaction history
+
+`GET /api/v1/wallets/me/transactions?page=0&size=20` returns the signed-in customer's or merchant's ledger entries, newest first. Reuse the wallet URL and bearer header above.
+
+```powershell
+$history = Invoke-RestMethod -Uri "$wallets/me/transactions?page=0&size=20" -Headers $bearer
+$history.items
+```
+
+Each item contains `transactionId`, `transactionType`, `amount`, `currency` and `createdAt`. Positive amounts increase the wallet balance and negative amounts decrease it. Only committed entries appear.
+
+The response includes `page` (default 0), `size` (default 20) and `hasNext`. Increment the page while `hasNext` is true. New transactions can shift page boundaries between requests. A wallet with no entries or a page beyond the last entry returns an empty list. A missing wallet returns 404. Pages outside 0–1,000,000 or sizes outside 1–100 return 400.
+
 ### Wallet tests
 
 Run `.\mvnw.cmd verify` from `backend/wallet-service` with JDK 21 for the entity, controller, security and context tests. To include repository and service integration tests, set `WALLET_TEST_DB_URL` and `WALLET_TEST_DB_PASSWORD` for a dedicated PostgreSQL test database owned by `wallet_app`. Flyway applies the migrations. Repository tests roll back their changes. Service tests create a private schema and drop it after the test class finishes.

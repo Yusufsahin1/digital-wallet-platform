@@ -6,9 +6,11 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import com.digitalwallet.wallet.dto.WalletTransactionHistory;
 import com.digitalwallet.wallet.dto.WalletTransactionResult;
 import com.digitalwallet.wallet.enums.WalletType;
 import com.digitalwallet.wallet.exception.IdempotencyConflictException;
@@ -64,6 +66,7 @@ class WalletSecurityTests {
 	private static RSAKey key;
 	private static HttpServer jwks;
 	private MockMvc mvc;
+	private static final String HISTORY = "/api/v1/wallets/me/transactions";
 	private static final String DEPOSITS = "/api/v1/wallets/me/deposits";
 	private static final String WITHDRAWALS = "/api/v1/wallets/me/withdrawals";
 
@@ -204,6 +207,35 @@ class WalletSecurityTests {
 							.contentType("application/json").content("{\"amount\":1}"))
 					.andExpect(status().isConflict()).andExpect(jsonPath("$.status").value(409));
 		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"CUSTOMER", "MERCHANT"})
+	void readsOwnerHistoryWithDefaultPage(String role) throws Exception {
+		UUID owner = UUID.randomUUID();
+		String bearer = sign(key, c -> c.subject(owner.toString()).claim("role", role));
+		when(walletTransactionService.history(owner, 0, 20))
+				.thenReturn(new WalletTransactionHistory(List.of(), 0, 20, false));
+		mvc.perform(get(HISTORY).header("Authorization", bearer))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty())
+				.andExpect(jsonPath("$.page").value(0)).andExpect(jsonPath("$.size").value(20))
+				.andExpect(jsonPath("$.hasNext").value(false));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"page=-1", "page=1000001", "size=0", "size=101", "size=invalid"})
+	void rejectsInvalidHistoryPage(String query) throws Exception {
+		mvc.perform(get(HISTORY + "?" + query).header("Authorization", sign(key, c -> {})))
+				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.status").value(400));
+		verifyNoInteractions(walletTransactionService);
+	}
+
+	@Test
+	void restrictsHistoryToWalletOwners() throws Exception {
+		mvc.perform(get(HISTORY)).andExpect(status().isUnauthorized());
+		mvc.perform(get(HISTORY).header("Authorization", sign(key, c -> c.claim("role", "ADMIN"))))
+				.andExpect(status().isForbidden());
+		verifyNoInteractions(walletTransactionService);
 	}
 
 	private void reject(String bearer) throws Exception {

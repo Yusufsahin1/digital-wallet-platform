@@ -79,7 +79,11 @@ class ApiGatewayApplicationTests {
 			assertThat(send("POST", path, null).statusCode()).isEqualTo(401);
 			assertThat(send("GET", path, token).statusCode()).isEqualTo(404);
 		}
-		assertThat(walletRequests.get()).isEqualTo(before + 4);
+		String history = "/api/v1/wallets/me/transactions";
+		assertThat(send("GET", history + "?page=1&size=5", token).statusCode()).isEqualTo(204);
+		assertThat(send("GET", history, null).statusCode()).isEqualTo(401);
+		assertThat(send("POST", history, token).statusCode()).isEqualTo(404);
+		assertThat(walletRequests.get()).isEqualTo(before + 5);
 	}
 
 	@Test

@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.UUID;
 
+import com.digitalwallet.wallet.dto.WalletTransactionHistory;
 import com.digitalwallet.wallet.dto.WalletTransactionResult;
 import com.digitalwallet.wallet.entity.Wallet;
 import com.digitalwallet.wallet.entity.WalletReceipt;
@@ -15,6 +16,7 @@ import com.digitalwallet.wallet.ledger.repository.LedgerTransactionRepository;
 import com.digitalwallet.wallet.ledger.service.LedgerService;
 import com.digitalwallet.wallet.repository.WalletReceiptRepository;
 import com.digitalwallet.wallet.repository.WalletRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +35,13 @@ public class WalletTransactionService {
 		this.walletReceiptRepository = walletReceiptRepository;
 		this.ledgerService = ledgerService;
 		this.ledgerTransactionRepository = ledgerTransactionRepository;
+	}
+
+	@Transactional(readOnly = true)
+	public WalletTransactionHistory history(UUID userId, int page, int size) {
+		Wallet wallet = walletRepository.findByUserId(userId).orElseThrow(WalletNotFoundException::new);
+		var entries = ledgerTransactionRepository.findHistory(wallet.getId(), PageRequest.of(page, size));
+		return new WalletTransactionHistory(entries.getContent(), page, size, entries.hasNext());
 	}
 
 	public WalletTransactionResult deposit(UUID userId, UUID idempotencyKey, BigDecimal amount) {

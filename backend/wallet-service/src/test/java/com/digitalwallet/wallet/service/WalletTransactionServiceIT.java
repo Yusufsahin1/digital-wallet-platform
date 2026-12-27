@@ -60,6 +60,36 @@ class WalletTransactionServiceIT {
 	private final UUID key = UUID.randomUUID();
 
 	@Test
+	void historyListsOnlyOwnerEntriesOnceWithSignedAmountsAndNewestFirst() {
+		assertThatThrownBy(() -> service.history(owner, 0, 20)).isInstanceOf(WalletNotFoundException.class);
+		walletService.openWallet(owner, WalletType.CUSTOMER);
+		assertThat(service.history(owner, 0, 20).items()).isEmpty();
+		var deposit = service.deposit(owner, key, BigDecimal.TEN);
+		service.deposit(owner, key, BigDecimal.TEN);
+		var withdrawal = service.withdraw(owner, UUID.randomUUID(), BigDecimal.ONE);
+		UUID other = UUID.randomUUID();
+		walletService.openWallet(other, WalletType.MERCHANT);
+		service.deposit(other, key, BigDecimal.ONE);
+
+		var first = service.history(owner, 0, 1);
+		assertThat(first.hasNext()).isTrue();
+		assertThat(first.items()).singleElement().satisfies(item -> {
+			assertThat(item.transactionId()).isEqualTo(withdrawal.transactionId());
+			assertThat(item.transactionType()).isEqualTo(TransactionType.WITHDRAWAL);
+			assertThat(item.amount()).isEqualByComparingTo("-1.00");
+			assertThat(item.currency()).isEqualTo("TRY");
+			assertThat(item.createdAt()).isNotNull();
+		});
+		var second = service.history(owner, 1, 1);
+		assertThat(second.hasNext()).isFalse();
+		assertThat(second.items()).singleElement().satisfies(item -> {
+			assertThat(item.transactionId()).isEqualTo(deposit.transactionId());
+			assertThat(item.amount()).isEqualByComparingTo("10.00");
+		});
+		assertThat(service.history(owner, 2, 1).items()).isEmpty();
+	}
+
+	@Test
 	void replaysTheOriginalResultAfterLaterBalanceChanges() {
 		walletService.openWallet(owner, WalletType.CUSTOMER);
 		var first = service.deposit(owner, key, BigDecimal.TEN);
