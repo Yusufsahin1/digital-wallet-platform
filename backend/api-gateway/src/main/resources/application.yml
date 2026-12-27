@@ -23,7 +23,7 @@ spring:
             - id: wallet-commands
               uri: lb://wallet-service
               predicates:
-                - Path=/api/v1/wallets,/api/v1/wallets/me/deposits,/api/v1/wallets/me/withdrawals
+                - Path=/api/v1/wallets,/api/v1/wallets/me/deposits,/api/v1/wallets/me/withdrawals,/api/v1/wallets/me/transfers
                 - Method=POST
             - id: wallet-queries
               uri: lb://wallet-service

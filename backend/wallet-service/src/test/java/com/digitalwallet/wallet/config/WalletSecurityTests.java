@@ -66,6 +66,7 @@ class WalletSecurityTests {
 	private static RSAKey key;
 	private static HttpServer jwks;
 	private MockMvc mvc;
+	private static final String TRANSFERS = "/api/v1/wallets/me/transfers";
 	private static final String HISTORY = "/api/v1/wallets/me/transactions";
 	private static final String DEPOSITS = "/api/v1/wallets/me/deposits";
 	private static final String WITHDRAWALS = "/api/v1/wallets/me/withdrawals";
@@ -235,6 +236,39 @@ class WalletSecurityTests {
 		mvc.perform(get(HISTORY)).andExpect(status().isUnauthorized());
 		mvc.perform(get(HISTORY).header("Authorization", sign(key, c -> c.claim("role", "ADMIN"))))
 				.andExpect(status().isForbidden());
+		verifyNoInteractions(walletTransactionService);
+	}
+
+	@Test
+	void transfersFromAuthenticatedCustomerWithLeadingZerosInRecipientNumber() throws Exception {
+		UUID owner = UUID.randomUUID();
+		UUID id = UUID.randomUUID();
+		mvc.perform(post(TRANSFERS).header("Authorization", sign(key, c -> c.subject(owner.toString())))
+						.header("Idempotency-Key", id.toString()).contentType("application/json")
+						.content("{\"recipientWalletNumber\":\"000123456789\",\"amount\":0.010}"))
+				.andExpect(status().isOk());
+		verify(walletTransactionService).transfer(owner, id, "000123456789", new BigDecimal("0.01"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"{\"amount\":1}", "{\"recipientWalletNumber\":\"123\",\"amount\":1}",
+			"{\"recipientWalletNumber\":\"123456789012\",\"amount\":25000.01}",
+			"{\"recipientWalletNumber\":\"123456789012\",\"amount\":0.011}",
+			"{\"recipientWalletNumber\":\"123456789012\",\"amount\":1,\"sender\":\"another\"}"})
+	void rejectsInvalidTransfers(String body) throws Exception {
+		mvc.perform(post(TRANSFERS).header("Authorization", sign(key, c -> {}))
+						.header("Idempotency-Key", UUID.randomUUID().toString()).contentType("application/json").content(body))
+				.andExpect(status().isBadRequest());
+		verifyNoInteractions(walletTransactionService);
+	}
+
+	@Test
+	void onlyCustomersCanSendTransfers() throws Exception {
+		mvc.perform(post(TRANSFERS)).andExpect(status().isUnauthorized());
+		for (String role : List.of("ADMIN", "MERCHANT")) {
+			mvc.perform(post(TRANSFERS).header("Authorization", sign(key, c -> c.claim("role", role))))
+					.andExpect(status().isForbidden());
+		}
 		verifyNoInteractions(walletTransactionService);
 	}
 

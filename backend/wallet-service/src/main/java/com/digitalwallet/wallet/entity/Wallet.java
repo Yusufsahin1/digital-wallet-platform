@@ -14,6 +14,7 @@ import com.digitalwallet.wallet.exception.BalanceLimitExceededException;
 import com.digitalwallet.wallet.exception.InactiveWalletException;
 import com.digitalwallet.wallet.exception.InsufficientBalanceException;
 import com.digitalwallet.wallet.exception.InvalidAmountException;
+import com.digitalwallet.wallet.exception.InvalidTransferException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -29,6 +30,8 @@ import org.hibernate.annotations.UpdateTimestamp;
 @Table(name = "wallets")
 public class Wallet {
 
+	private static final BigDecimal MIN_TRANSFER_AMOUNT = new BigDecimal("0.01");
+	private static final BigDecimal MAX_TRANSFER_AMOUNT = new BigDecimal("25000.00");
 	private static final BigDecimal MAX_CASH_AMOUNT = new BigDecimal("50000.00");
 	private static final BigDecimal CUSTOMER_BALANCE_LIMIT = new BigDecimal("250000.00");
 
@@ -80,28 +83,53 @@ public class Wallet {
 	}
 
 	public void deposit(BigDecimal amount) {
-		BigDecimal updated = balance.add(checkedCashAmount(amount));
+		balance = creditedBalance(checkedAmount(amount, BigDecimal.ONE, MAX_CASH_AMOUNT));
+	}
+
+	public void withdraw(BigDecimal amount) {
+		balance = debitedBalance(checkedAmount(amount, BigDecimal.ONE, MAX_CASH_AMOUNT));
+	}
+
+	public void transferTo(Wallet recipient, BigDecimal amount) {
+		if (userId.equals(recipient.userId) || walletType != WalletType.CUSTOMER
+				|| recipient.walletType != WalletType.CUSTOMER) {
+			throw new InvalidTransferException();
+		}
+		BigDecimal value = checkedAmount(amount, MIN_TRANSFER_AMOUNT, MAX_TRANSFER_AMOUNT);
+		recipient.requireActive();
+		BigDecimal remaining = debitedBalance(value);
+		BigDecimal received = recipient.creditedBalance(value);
+		balance = remaining;
+		recipient.balance = received;
+	}
+
+	private BigDecimal creditedBalance(BigDecimal amount) {
+		BigDecimal updated = balance.add(amount);
 		if (updated.precision() > 19 || (walletType == WalletType.CUSTOMER
 				&& updated.compareTo(CUSTOMER_BALANCE_LIMIT) > 0)) {
 			throw new BalanceLimitExceededException();
 		}
-		balance = updated;
+		return updated;
 	}
 
-	public void withdraw(BigDecimal amount) {
-		BigDecimal updated = balance.subtract(checkedCashAmount(amount));
+	private BigDecimal debitedBalance(BigDecimal amount) {
+		BigDecimal updated = balance.subtract(amount);
 		if (updated.signum() < 0) {
 			throw new InsufficientBalanceException();
 		}
-		balance = updated;
+		return updated;
 	}
 
-	private BigDecimal checkedCashAmount(BigDecimal amount) {
+	private void requireActive() {
 		if (status != WalletStatus.ACTIVE) {
 			throw new InactiveWalletException();
 		}
-		if (amount == null || amount.compareTo(BigDecimal.ONE) < 0
-				|| amount.compareTo(MAX_CASH_AMOUNT) > 0 || amount.stripTrailingZeros().scale() > 2) {
+	}
+
+	private BigDecimal checkedAmount(BigDecimal amount, BigDecimal min, BigDecimal max) {
+		requireActive();
+		if (amount == null || amount.compareTo(min) < 0
+				|| amount.compareTo(max) > 0 || amount.stripTrailingZeros().scale() > 2) {
 			throw new InvalidAmountException();
 		}
 		return amount.setScale(2, RoundingMode.UNNECESSARY);

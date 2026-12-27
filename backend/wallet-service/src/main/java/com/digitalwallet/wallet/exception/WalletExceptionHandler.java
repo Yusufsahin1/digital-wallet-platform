@@ -2,6 +2,7 @@ package com.digitalwallet.wallet.exception;
 
 import com.digitalwallet.wallet.controller.WalletController;
 import com.digitalwallet.wallet.controller.WalletTransactionController;
+import com.digitalwallet.wallet.dto.WalletTransferRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -28,10 +29,24 @@ public class WalletExceptionHandler {
 
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	public ProblemDetail invalidBody() {
-		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Provide a JSON object with only a numeric amount.");
+		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Check the JSON fields and their data types.");
 	}
 
-	@ExceptionHandler({MethodArgumentNotValidException.class, InvalidAmountException.class})
+	@ExceptionHandler(MethodArgumentNotValidException.class)
+	public ProblemDetail invalidRequest(MethodArgumentNotValidException exception) {
+		if (exception.getBindingResult().getTarget() instanceof WalletTransferRequest) {
+			return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+					"Provide a 12-digit recipientWalletNumber and a TRY amount from 0.01 to 25000.00 in whole kuruş.");
+		}
+		return invalidAmount();
+	}
+
+	@ExceptionHandler(InvalidTransferException.class)
+	public ProblemDetail invalidTransfer() {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "These wallets cannot complete this transfer.");
+	}
+
+	@ExceptionHandler(InvalidAmountException.class)
 	public ProblemDetail invalidAmount() {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
 				"Enter a TRY amount from 1.00 to 50000.00 in whole kuruş.");
@@ -40,7 +55,7 @@ public class WalletExceptionHandler {
 	@ExceptionHandler(IdempotencyConflictException.class)
 	public ProblemDetail idempotencyConflict() {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
-				"This idempotency key was already used for a different operation or amount.");
+				"This idempotency key was already used for a different operation, amount or recipient.");
 	}
 
 	@ExceptionHandler(InactiveWalletException.class)
@@ -55,7 +70,7 @@ public class WalletExceptionHandler {
 
 	@ExceptionHandler(BalanceLimitExceededException.class)
 	public ProblemDetail balanceLimitExceeded() {
-		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "The deposit would exceed the wallet balance limit.");
+		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "The operation would exceed the wallet balance limit.");
 	}
 
 	@ExceptionHandler(WalletAlreadyExistsException.class)

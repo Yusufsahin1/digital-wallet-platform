@@ -60,7 +60,8 @@ public class SecurityConfig {
 						ServerWebExchangeMatchers.pathMatchers(HttpMethod.GET, "/api/v1/users/me", "/api/v1/wallets/me",
 								"/api/v1/wallets/me/transactions"),
 						ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/v1/wallets",
-								"/api/v1/wallets/me/deposits", "/api/v1/wallets/me/withdrawals")))
+								"/api/v1/wallets/me/deposits", "/api/v1/wallets/me/withdrawals",
+								"/api/v1/wallets/me/transfers")))
 				.authorizeExchange(auth -> auth.anyExchange().authenticated())
 				.oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt.jwtDecoder(decoder)))
 				.build();

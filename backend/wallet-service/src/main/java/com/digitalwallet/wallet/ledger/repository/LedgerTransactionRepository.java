@@ -17,6 +17,13 @@ public interface LedgerTransactionRepository extends Repository<LedgerTransactio
 	Optional<LedgerTransaction> findById(UUID id);
 
 	@Query("""
+			select a.walletId from LedgerEntry e
+			join LedgerAccount a on a.id = e.accountId
+			where e.transactionId = ?1 and e.amount > 0
+			""")
+	Optional<UUID> findCreditedWalletId(UUID transactionId);
+
+	@Query("""
 			select new com.digitalwallet.wallet.dto.WalletTransactionItem(
 				t.id, t.transactionType, e.amount, t.currency, e.createdAt)
 			from LedgerEntry e

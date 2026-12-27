@@ -65,6 +65,7 @@ public class SecurityConfig {
 				.authorizeHttpRequests(auth -> auth
 						.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 						.requestMatchers(HttpMethod.OPTIONS, "/api/v1/wallets").permitAll()
+						.requestMatchers(HttpMethod.POST, "/api/v1/wallets/me/transfers").hasRole("CUSTOMER")
 						.requestMatchers(HttpMethod.POST, "/api/v1/wallets", "/api/v1/wallets/me/deposits",
 								"/api/v1/wallets/me/withdrawals").hasAnyRole("CUSTOMER", "MERCHANT")
 						.requestMatchers(HttpMethod.GET, "/api/v1/wallets/me", "/api/v1/wallets/me/transactions")

@@ -5,6 +5,7 @@ import java.util.UUID;
 import com.digitalwallet.wallet.dto.WalletTransactionHistory;
 import com.digitalwallet.wallet.dto.WalletTransactionRequest;
 import com.digitalwallet.wallet.dto.WalletTransactionResult;
+import com.digitalwallet.wallet.dto.WalletTransferRequest;
 import com.digitalwallet.wallet.exception.InvalidIdempotencyKeyException;
 import com.digitalwallet.wallet.service.WalletTransactionService;
 import jakarta.validation.Valid;
@@ -48,6 +49,13 @@ public class WalletTransactionController {
 	public WalletTransactionResult withdraw(@AuthenticationPrincipal Jwt jwt,
 			@RequestHeader("Idempotency-Key") String key, @Valid @RequestBody WalletTransactionRequest request) {
 		return walletTransactionService.withdraw(UUID.fromString(jwt.getSubject()), parseKey(key), request.amount());
+	}
+
+	@PostMapping(path = "/transfers", consumes = MediaType.APPLICATION_JSON_VALUE)
+	public WalletTransactionResult transfer(@AuthenticationPrincipal Jwt jwt,
+			@RequestHeader("Idempotency-Key") String key, @Valid @RequestBody WalletTransferRequest request) {
+		return walletTransactionService.transfer(UUID.fromString(jwt.getSubject()), parseKey(key),
+				request.recipientWalletNumber(), request.amount());
 	}
 
 	private UUID parseKey(String value) {

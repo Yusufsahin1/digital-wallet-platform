@@ -13,6 +13,7 @@ import com.digitalwallet.wallet.enums.WalletType;
 import com.digitalwallet.wallet.exception.IdempotencyConflictException;
 import com.digitalwallet.wallet.exception.InactiveWalletException;
 import com.digitalwallet.wallet.exception.InsufficientBalanceException;
+import com.digitalwallet.wallet.exception.InvalidTransferException;
 import com.digitalwallet.wallet.exception.WalletNotFoundException;
 import com.digitalwallet.wallet.ledger.enums.TransactionType;
 import jakarta.persistence.EntityManager;
@@ -169,6 +170,56 @@ class WalletTransactionServiceIT {
 				""", owner);
 		assertThatThrownBy(() -> service.deposit(owner, key, BigDecimal.TEN)).isInstanceOf(IllegalStateException.class);
 		assertState("0.00", 0);
+	}
+
+	@Test
+	void transferPostsBothSidesOnceAndValidatesOriginalRecipient() {
+		walletService.openWallet(owner, WalletType.CUSTOMER);
+		UUID recipient = UUID.randomUUID();
+		String number = walletService.openWallet(recipient, WalletType.CUSTOMER).walletNumber();
+		String other = walletService.openWallet(UUID.randomUUID(), WalletType.CUSTOMER).walletNumber();
+		service.deposit(owner, UUID.randomUUID(), BigDecimal.TEN);
+		var result = service.transfer(owner, key, number, new BigDecimal("0.01"));
+		assertThat(result.transactionType()).isEqualTo(TransactionType.TRANSFER);
+		assertThat(result.balanceAfter()).isEqualByComparingTo("9.99");
+		assertThat(walletService.current(recipient).balance()).isEqualByComparingTo("0.01");
+		var credit = service.history(recipient, 0, 1).items().getFirst();
+		assertThat(credit.transactionId()).isEqualTo(result.transactionId());
+		assertThat(credit.amount()).isEqualByComparingTo("0.01");
+		service.deposit(owner, UUID.randomUUID(), BigDecimal.ONE);
+		assertThat(service.transfer(owner, key, number, new BigDecimal("0.010"))).isEqualTo(result);
+		assertThatThrownBy(() -> service.transfer(owner, key, other, new BigDecimal("0.01")))
+				.isInstanceOf(IdempotencyConflictException.class);
+		assertThatThrownBy(() -> service.transfer(owner, key, number, BigDecimal.ONE))
+				.isInstanceOf(IdempotencyConflictException.class);
+		assertThatThrownBy(() -> service.withdraw(owner, key, BigDecimal.ONE))
+				.isInstanceOf(IdempotencyConflictException.class);
+		assertState("10.99", 3);
+		assertThat(service.history(recipient, 0, 20).items()).hasSize(1);
+	}
+
+	@Test
+	void failedTransferLeavesBothBalancesAndReceiptUntouched() {
+		walletService.openWallet(owner, WalletType.CUSTOMER);
+		service.deposit(owner, UUID.randomUUID(), BigDecimal.TEN);
+		UUID recipient = UUID.randomUUID();
+		String number = walletService.openWallet(recipient, WalletType.CUSTOMER).walletNumber();
+		assertThatThrownBy(() -> service.transfer(owner, key, "missing", BigDecimal.ONE))
+				.isInstanceOf(InvalidTransferException.class);
+		jdbc.update("UPDATE wallets SET status = 'FROZEN' WHERE user_id = ?", recipient);
+		assertThatThrownBy(() -> service.transfer(owner, key, number, BigDecimal.ONE))
+				.isInstanceOf(InactiveWalletException.class);
+		jdbc.update("UPDATE wallets SET status = 'ACTIVE' WHERE user_id = ?", recipient);
+		transaction.executeWithoutResult(status -> {
+			service.transfer(owner, key, number, BigDecimal.ONE);
+			entityManager.flush();
+			status.setRollbackOnly();
+		});
+		assertState("10.00", 1);
+		assertThat(walletService.current(recipient).balance()).isZero();
+		assertThat(service.history(recipient, 0, 20).items()).isEmpty();
+		service.transfer(owner, key, number, BigDecimal.ONE);
+		assertState("9.00", 2);
 	}
 
 	@Test

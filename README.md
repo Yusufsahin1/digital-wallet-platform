@@ -78,7 +78,7 @@ Flyway V2 creates one TRY system account and a ledger account for each existing 
 
 Each transaction has two entries on distinct accounts. The source posts the negative amount and the destination posts the positive amount. Deposits originate at the system account and withdrawals end there. PostgreSQL checks both entries against the transaction amount at commit. A unique index prevents adding a third entry later. Direct updates, deletes and truncation are blocked by triggers. A reversal records the opposite entries once and preserves the original transaction.
 
-Ledger amounts use PostgreSQL `NUMERIC` with explicit precision and range checks so fractional kuruş are rejected before rounding. `LedgerService` records both sides of deposits, withdrawals and transfers inside the caller's transaction. It requires an active transaction. The caller is responsible for checking funds and updating wallet balances. Transfers have no public endpoint yet.
+Ledger amounts use PostgreSQL `NUMERIC` with explicit precision and range checks so fractional kuruş are rejected before rounding. `LedgerService` records both sides of deposits, withdrawals and transfers inside the caller's transaction. It requires an active transaction. The caller is responsible for checking funds and updating wallet balances.
 
 ### Deposits and withdrawals
 
@@ -97,6 +97,22 @@ Invoke-RestMethod -Method Post -Uri "$wallets/me/withdrawals" -Headers $withdraw
 Success returns HTTP 200 with `transactionId`, `transactionType`, `amount`, `balanceAfter` and `currency`. Invalid amounts, malformed JSON and missing or invalid keys return 400. A missing wallet returns 404. Key conflicts, inactive wallets, insufficient funds and deposits above the customer balance cap return 409.
 
 Each request requires a UUID idempotency key. The service locks the wallet row before checking for an existing receipt. A successful transaction commits the balance change, both ledger entries and the receipt together. Reusing the key on the same wallet with the same operation and amount returns the original transaction ID and balance after that operation. A different amount or operation conflicts. Rolled-back attempts leave no receipt.
+
+### Wallet transfers
+
+`POST /api/v1/wallets/me/transfers` sends TRY 0.01 through 25,000.00 between distinct active customer wallets. The access token identifies the sender. Use the recipient's 12-digit wallet number as a string to preserve leading zeros.
+
+Open two customer wallets and fund the sender. Reuse the sender's `$wallets` and `$bearer` from above and replace the example number with the recipient's wallet number.
+
+```powershell
+$transfer = $bearer + @{ 'Idempotency-Key' = [guid]::NewGuid().ToString() }
+$body = '{"recipientWalletNumber":"001234567890","amount":25.01}'
+Invoke-RestMethod -Method Post -Uri "$wallets/me/transfers" -Headers $transfer -ContentType 'application/json' -Body $body
+```
+
+HTTP 200 returns the sender's receipt. Retry with the same key, amount and recipient to retrieve the original result. Changing any request detail while reusing a successful key returns 409. Invalid inputs return 400, a missing sender wallet returns 404 and an ineligible or missing recipient, insufficient funds or a balance limit conflict returns 409.
+
+The service locks both wallets in ID order. Both balances, the debit and credit entries and the sender's receipt commit together. Each wallet's history shows the same transaction ID with opposite amounts.
 
 ### Transaction history
 

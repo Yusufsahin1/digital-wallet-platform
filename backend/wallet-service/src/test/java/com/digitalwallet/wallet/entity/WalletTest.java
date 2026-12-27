@@ -8,6 +8,7 @@ import com.digitalwallet.wallet.enums.WalletType;
 import com.digitalwallet.wallet.exception.BalanceLimitExceededException;
 import com.digitalwallet.wallet.exception.InsufficientBalanceException;
 import com.digitalwallet.wallet.exception.InvalidAmountException;
+import com.digitalwallet.wallet.exception.InvalidTransferException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
@@ -59,6 +60,45 @@ class WalletTest {
 				.isInstanceOf(InsufficientBalanceException.class);
 		wallet.withdraw(BigDecimal.ONE);
 		assertThat(wallet.getBalance()).isEqualTo(new BigDecimal("0.00"));
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = {"0", "-1", "0.011", "25000.01"})
+	void rejectsInvalidTransfers(BigDecimal amount) {
+		Wallet sender = Wallet.create(UUID.randomUUID(), WalletType.CUSTOMER);
+		Wallet recipient = Wallet.create(UUID.randomUUID(), WalletType.CUSTOMER);
+		sender.deposit(new BigDecimal("50000"));
+		assertThatThrownBy(() -> sender.transferTo(recipient, amount)).isInstanceOf(InvalidAmountException.class);
+		assertThat(sender.getBalance()).isEqualByComparingTo("50000");
+		assertThat(recipient.getBalance()).isZero();
+	}
+
+	@Test
+	void rejectsSelfTransfersAndMerchantWallets() {
+		Wallet sender = Wallet.create(UUID.randomUUID(), WalletType.CUSTOMER);
+		Wallet merchant = Wallet.create(UUID.randomUUID(), WalletType.MERCHANT);
+		assertThatThrownBy(() -> sender.transferTo(sender, BigDecimal.ONE)).isInstanceOf(InvalidTransferException.class);
+		assertThatThrownBy(() -> sender.transferTo(merchant, BigDecimal.ONE)).isInstanceOf(InvalidTransferException.class);
+		assertThatThrownBy(() -> merchant.transferTo(sender, BigDecimal.ONE)).isInstanceOf(InvalidTransferException.class);
+	}
+
+	@Test
+	void checksBothBalancesBeforeChangingEitherWallet() {
+		Wallet sender = Wallet.create(UUID.randomUUID(), WalletType.CUSTOMER);
+		Wallet recipient = Wallet.create(UUID.randomUUID(), WalletType.CUSTOMER);
+		assertThatThrownBy(() -> sender.transferTo(recipient, BigDecimal.ONE))
+				.isInstanceOf(InsufficientBalanceException.class);
+		for (int i = 0; i < 5; i++) {
+			recipient.deposit(new BigDecimal("50000"));
+		}
+		recipient.transferTo(sender, new BigDecimal("25000.00"));
+		sender.deposit(BigDecimal.ONE);
+		sender.transferTo(recipient, new BigDecimal("25000"));
+		assertThatThrownBy(() -> sender.transferTo(recipient, new BigDecimal("0.01")))
+				.isInstanceOf(BalanceLimitExceededException.class);
+		assertThat(sender.getBalance()).isEqualByComparingTo("1.00");
+		assertThat(recipient.getBalance()).isEqualByComparingTo("250000");
 	}
 
 	@Test

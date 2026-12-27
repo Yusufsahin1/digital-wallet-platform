@@ -9,6 +9,7 @@ import com.digitalwallet.wallet.dto.WalletTransactionResult;
 import com.digitalwallet.wallet.entity.Wallet;
 import com.digitalwallet.wallet.entity.WalletReceipt;
 import com.digitalwallet.wallet.exception.IdempotencyConflictException;
+import com.digitalwallet.wallet.exception.InvalidTransferException;
 import com.digitalwallet.wallet.exception.WalletNotFoundException;
 import com.digitalwallet.wallet.ledger.entity.LedgerTransaction;
 import com.digitalwallet.wallet.ledger.enums.TransactionType;
@@ -52,6 +53,31 @@ public class WalletTransactionService {
 		return execute(userId, idempotencyKey, amount, TransactionType.WITHDRAWAL);
 	}
 
+	public WalletTransactionResult transfer(UUID userId, UUID key, String recipientWalletNumber, BigDecimal amount) {
+		if (key == null) {
+			throw new IllegalArgumentException("Idempotency key is required");
+		}
+		var wallets = walletRepository.findTransferWalletsForUpdate(userId, recipientWalletNumber);
+		Wallet sender = wallets.stream().filter(w -> w.getUserId().equals(userId))
+				.findFirst().orElseThrow(WalletNotFoundException::new);
+		var recipient = wallets.stream().filter(w -> w.getWalletNumber().equals(recipientWalletNumber)).findFirst();
+		var receipt = walletReceiptRepository.findByWalletIdAndIdempotencyKey(sender.getId(), key);
+		if (receipt.isPresent()) {
+			var result = replay(receipt.get(), TransactionType.TRANSFER, amount);
+			UUID originalRecipient = ledgerTransactionRepository.findCreditedWalletId(result.transactionId())
+					.orElseThrow(() -> new IllegalStateException("Missing transfer recipient"));
+			if (recipient.isEmpty() || !originalRecipient.equals(recipient.get().getId())) {
+				throw new IdempotencyConflictException();
+			}
+			return result;
+		}
+
+		Wallet destination = recipient.orElseThrow(InvalidTransferException::new);
+		sender.transferTo(destination, amount);
+		UUID transactionId = ledgerService.recordTransfer(sender.getId(), destination.getId(), amount);
+		return saveReceipt(sender, key, transactionId, TransactionType.TRANSFER, amount);
+	}
+
 	private WalletTransactionResult execute(UUID userId, UUID key, BigDecimal amount, TransactionType type) {
 		if (key == null) {
 			throw new IllegalArgumentException("Idempotency key is required");
@@ -76,6 +102,11 @@ public class WalletTransactionService {
 			default -> throw new IllegalArgumentException("Unsupported wallet operation");
 		}
 
+		return saveReceipt(wallet, key, transactionId, type, amount);
+	}
+
+	private WalletTransactionResult saveReceipt(Wallet wallet, UUID key, UUID transactionId,
+			TransactionType type, BigDecimal amount) {
 		walletReceiptRepository.save(new WalletReceipt(wallet, key, transactionId));
 		return new WalletTransactionResult(transactionId, type, amount.setScale(2, RoundingMode.UNNECESSARY),
 				wallet.getBalance(), wallet.getCurrency());
