@@ -2,11 +2,18 @@ import { useEffect, useState } from 'react'
 import { Icon } from '../../../components/Icon'
 import type { Language } from '../../auth/copy'
 import { walletCopy } from '../copy'
-import type { Wallet } from '../services/walletApi'
+import type { CashAction, Wallet } from '../services/walletApi'
+import { CashActions } from './CashActions'
 
-type Props = { wallet: Wallet; language: Language; hidden: boolean; toggle: () => void }
+type Props = {
+  wallet: Wallet
+  language: Language
+  hidden: boolean
+  toggle: () => void
+  onComplete: (action: CashAction) => void
+}
 
-export function WalletOverview({ wallet, language, hidden, toggle }: Props) {
+export function WalletOverview({ wallet, language, hidden, toggle, onComplete }: Props) {
   const text = walletCopy[language]
   const locale = language === 'tr' ? 'tr-TR' : 'en-US'
   const [feedback, setFeedback] = useState<'copied' | 'copyFailed'>()
@@ -58,6 +65,7 @@ export function WalletOverview({ wallet, language, hidden, toggle }: Props) {
           {feedback === 'copyFailed' && <p role="alert">{text.copyFailed}</p>}
         </div>
       </div>
+      <CashActions wallet={wallet} language={language} onComplete={onComplete} />
       <div className="wallet-details">
         <h2>{text.details}</h2>
         <dl>

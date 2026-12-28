@@ -4,7 +4,7 @@ import type { Language } from '../../auth/copy'
 import { useAuth } from '../../auth/hooks/useAuth'
 import { WalletArtwork } from '../../auth/components/WalletArtwork'
 import { walletCopy } from '../copy'
-import { getWallet, openWallet, WalletError, type Wallet } from '../services/walletApi'
+import { getWallet, openWallet, WalletError, type CashAction, type Wallet } from '../services/walletApi'
 import { WalletOverview } from './WalletOverview'
 import '../dashboard.css'
 
@@ -16,6 +16,7 @@ export function Dashboard({ language }: { language: Language }) {
   const token = session.status === 'authenticated' ? session.accessToken : undefined
   const [state, setState] = useState<State>('loading')
   const [hidden, setHidden] = useState(false)
+  const [completed, setCompleted] = useState<CashAction>()
   const current = useRef<AbortController | null>(null)
 
   const load = useCallback(async (action: 'read' | 'open') => {
@@ -42,6 +43,18 @@ export function Dashboard({ language }: { language: Language }) {
     return () => current.current?.abort()
   }, [load])
 
+  useEffect(() => {
+    if (!completed) return
+    const timer = window.setTimeout(() => setCompleted(undefined), 5000)
+    return () => window.clearTimeout(timer)
+  }, [completed])
+
+  function handleComplete(action: CashAction) {
+    setCompleted(action)
+    // A replay returns the original receipt, which can predate other transactions.
+    void load('read')
+  }
+
   return (
     <div className="w-full">
       <div className="mb-8 flex items-center justify-between">
@@ -53,7 +66,8 @@ export function Dashboard({ language }: { language: Language }) {
         )}
       </div>
       {typeof state === 'object' ? (
-        <WalletOverview wallet={state} language={language} hidden={hidden} toggle={() => setHidden(value => !value)} />
+        <WalletOverview wallet={state} language={language} hidden={hidden}
+          toggle={() => setHidden(value => !value)} onComplete={handleComplete} />
       ) : state === 'empty' || state === 'opening' ? (
         <div className="open-wallet">
           <WalletArtwork />
@@ -73,6 +87,11 @@ export function Dashboard({ language }: { language: Language }) {
             <button className="mt-4 underline" onClick={() => load('read')}>{text.retry}</button>
           )}
         </div>
+      )}
+      {completed && (
+        <p className="cash-success" role="status">
+          <Icon name="check" />{completed === 'deposit' ? text.depositDone : text.withdrawDone}
+        </p>
       )}
     </div>
   )

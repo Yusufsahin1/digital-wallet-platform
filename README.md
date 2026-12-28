@@ -18,6 +18,10 @@ Start the Docker Compose stack below before opening the app. Open [Create accoun
 
 After sign-in, the [dashboard](http://127.0.0.1:5173/dashboard) loads the current wallet. Select **Open wallet** to create one if needed. Use the eye icon to hide the balance, copy the 12-digit wallet number with the copy button, or select **Refresh** to load the latest balance. **My profile** opens the account details and sign-out controls.
 
+Select **Deposit** or **Withdraw** on an active wallet. Enter an amount from TRY 1 to 50,000 without grouping separators. The form accepts either a comma or a period and up to two decimal places. After a successful request the dashboard reloads the current balance.
+
+If a response is lost, use **Review pending transaction** in the same tab to retry with the original amount and idempotency key. The browser keeps the pending request in wallet-specific session storage across reloads. Closing the tab can discard it. Check the wallet before starting a new transaction in another tab.
+
 The client keeps the access token in memory. It uses the HttpOnly cookie to restore the session on page load and refreshes the token shortly before expiry. A 401 on the initial refresh is expected without a session. Concurrent refresh calls share one request within a tab. Browsers with Web Locks also serialize cookie changes across tabs on the same origin.
 
 The app remembers the language and theme in local storage. English and light mode are the defaults.

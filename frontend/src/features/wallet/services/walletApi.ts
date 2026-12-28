@@ -8,12 +8,39 @@ export interface Wallet {
 }
 
 export class WalletError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly detail?: string) {
     super(`Wallet request failed (${status})`)
   }
 }
 
 const wallets = '/api/v1/wallets'
+
+export type CashAction = 'deposit' | 'withdraw'
+export type CashRequest = { action: CashAction; amount: number; key: string }
+
+export async function postCash(token: string, { action, amount, key }: CashRequest) {
+  const path = action === 'deposit' ? 'deposits' : 'withdrawals'
+  const response = await fetch(`${wallets}/me/${path}`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      'Idempotency-Key': key,
+    },
+    body: JSON.stringify({ amount }),
+    signal: AbortSignal.timeout(15000),
+  })
+  if (!response.ok) {
+    const problem = await response.json().catch(() => null)
+    throw new WalletError(response.status, problem?.detail)
+  }
+  const receipt = await response.json()
+  const expectedType = action === 'deposit' ? 'DEPOSIT' : 'WITHDRAWAL'
+  if (!receipt?.transactionId || receipt.transactionType !== expectedType
+    || receipt.amount !== amount || receipt.currency !== 'TRY' || !Number.isFinite(receipt.balanceAfter)) {
+    throw new Error('Invalid transaction receipt')
+  }
+}
 
 async function request(token: string, signal: AbortSignal, method: 'GET' | 'POST') {
   return fetch(method === 'GET' ? wallets + '/me' : wallets, {

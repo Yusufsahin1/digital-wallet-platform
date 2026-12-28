@@ -23,7 +23,39 @@
 .wallet-invitation { padding: clamp(28px, 5vw, 64px); }
 .wallet-invitation h2, .wallet-details h2 { font-size: 24px; font-weight: 600; letter-spacing: -.03em; }
 .wallet-invitation p { margin: 12px 0 28px; color: var(--secondary); line-height: 1.6; }
-.wallet-overview { gap: clamp(32px, 6vw, 84px); }
+.wallet-overview { column-gap: clamp(32px, 6vw, 84px); row-gap: 18px; }
+.wallet-details { grid-column: 2; grid-row: 1; }
+.quick-actions { display: flex; justify-content: space-evenly; padding-top: 4px; }
+.quick-actions button {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  min-width: 88px; border-radius: 12px; font-size: 14px; font-weight: 600;
+}
+.quick-actions svg {
+  box-sizing: content-box; padding: 14px; border-radius: 50%; color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.quick-actions button:is(:hover, :focus-visible) svg {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.quick-actions button:active svg { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+.cash-actions { display: flex; gap: 12px; }
+.cash-actions button {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  flex: 1; min-height: 48px; height: auto; padding: 10px 8px; font-weight: 600; border-radius: 9px;
+}
+.cash-secondary { color: var(--accent); border: 1px solid var(--line); }
+.cash-secondary:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.cash-actions button:disabled { cursor: wait; opacity: .65; }
+.cash-dialog {
+  margin: auto; width: min(420px, 92vw); border-radius: 18px; padding: clamp(22px, 5vw, 32px);
+  background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+}
+.cash-dialog::backdrop { background: rgb(4 24 19 / 55%); }
+.cash-dialog h2 { font-size: 26px; line-height: 1.2; letter-spacing: -.03em; font-weight: 600; margin-bottom: 26px; }
+.cash-dialog input { padding-right: 64px; font-size: 21px; font-variant-numeric: tabular-nums; }
+.cash-dialog .cash-actions { margin-top: 26px; }
+.cash-dialog .cash-actions .primary { flex-grow: 1.6; }
+.cash-success[role="status"] { display: flex; align-items: center; gap: 6px; margin-top: 18px; color: var(--accent); }
 .balance-card {
   position: relative; isolation: isolate; overflow: hidden; border-radius: 20px;
   display: flex; flex-direction: column; justify-content: space-between; gap: 32px;
@@ -50,6 +82,8 @@
   .account-nav { gap: 16px; }
   .account-nav svg, .account-layout .divider { display: none; }
   .wallet-overview, .open-wallet { grid-template-columns: minmax(0, 1fr); }
+  .wallet-details { grid-area: auto; margin-top: 12px; }
+  .cash-actions button { font-size: 15px; }
   .open-wallet .artwork { min-height: 0; height: min(64vw, 265px); }
   .balance-card { padding: 16px 22px; min-height: 220px; }
   .account-content { padding-top: 36px; }
