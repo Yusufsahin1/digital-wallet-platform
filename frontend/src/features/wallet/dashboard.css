@@ -1,5 +1,13 @@
-.account-layout { max-width: 1080px; margin: auto; }
-.account-layout > section { min-height: 100dvh; }
+.dark .account-layout {
+  --paper: #17191c;
+  --field: #212429;
+  --ink: #f3f5f6;
+  --secondary: #b0b7be;
+  --line: #393f44;
+  color: var(--ink);
+  background: var(--paper);
+}
+.account-layout > section { max-width: 1216px; margin: auto; min-height: 100dvh; }
 .account-layout header { border-bottom: 1px solid var(--line); padding-block: 16px; }
 .account-nav { margin-right: auto; display: flex; gap: 28px; align-self: stretch; }
 .account-nav a, .refresh-wallet { display: flex; gap: 8px; align-items: center; }
@@ -10,7 +18,7 @@
 }
 .account-content {
   flex: 1; display: flex; justify-content: center; align-items: start;
-  padding-block: clamp(42px, 10vh, 110px) 36px;
+  padding-block: clamp(36px, 6vh, 64px) 36px;
 }
 .refresh-wallet { font-size: 14px; color: var(--accent); font-weight: 600; padding-block: 10px; }
 .refresh-wallet:hover { text-decoration: underline; }
@@ -54,16 +62,19 @@
 .cash-dialog h2 { font-size: 26px; line-height: 1.2; letter-spacing: -.03em; font-weight: 600; margin-bottom: 26px; }
 .cash-dialog input { font-size: 21px; font-variant-numeric: tabular-nums; }
 #cash-amount { padding-right: 64px; }
-.wallet-history { margin-top: clamp(32px, 5vw, 60px); }
-.wallet-history h2 { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.wallet-history { margin-top: clamp(28px, 3.5vh, 40px); }
+.wallet-history h2 { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .wallet-history li {
-  display: flex; align-items: center; gap: 14px; padding-block: 16px;
+  display: flex; align-items: center; gap: 12px; padding-block: 8px;
   border-bottom: 1px solid var(--line); font-weight: 600;
 }
-.wallet-history li svg { color: var(--secondary); flex-shrink: 0; }
+.wallet-history li svg {
+  box-sizing: content-box; flex-shrink: 0; padding: 9px; border-radius: 50%;
+  color: var(--secondary); background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.wallet-history li.incoming :is(svg, span) { color: var(--accent); }
 .wallet-history time { font-size: 14px; font-weight: 400; color: var(--secondary); }
 .wallet-history li span { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.wallet-history .credit { color: var(--accent); }
 .wallet-history button {
   display: flex; align-items: center; gap: 8px; color: var(--accent);
   font-weight: 600; margin: 12px auto 0; padding: 10px;
@@ -91,9 +102,17 @@
 .wallet-details dl > div + div { border-top: 1px solid var(--line); }
 .wallet-details dt { color: var(--secondary); }
 .wallet-details dd { text-align: right; font-weight: 600; }
+.wallet-details .is-active::before {
+  content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  margin-right: 8px; vertical-align: 2px; background: var(--button);
+}
 
+@media (min-width: 761px) and (max-height: 800px) {
+  .balance-card { min-height: 260px; padding-block: 20px; }
+  .wallet-details dl > div { padding-block: 12px; }
+}
 @media (max-width: 760px) {
-  .account-layout { max-width: 580px; }
+  .account-layout > section { max-width: 580px; }
   .account-layout header { gap: 8px; }
   .account-nav { gap: 16px; }
   .account-nav svg, .account-layout .divider { display: none; }
@@ -106,7 +125,7 @@
 }
 @media (max-width: 400px) {
   .wallet-history li { gap: 8px; font-size: 14px; }
-  .wallet-history li svg { display: none; }
+  .wallet-history li svg { padding: 6px; }
   .wallet-history time { font-size: 12px; }
   .account-layout > section { padding-inline: 16px; }
   .account-layout .language > svg { display: none; }

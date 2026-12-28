@@ -74,7 +74,10 @@ export function WalletOverview({ wallet, language, hidden, toggle, onComplete }:
             [text.currency, wallet.currency], [text.opened, opened],
           ].map(([label, value]) => (
             <div key={label}>
-              <dt>{label}</dt><dd>{value}</dd>
+              <dt>{label}</dt>
+              <dd className={label === text.status && wallet.status === 'ACTIVE' ? 'is-active' : undefined}>
+                {value}
+              </dd>
             </div>
           ))}
         </dl>

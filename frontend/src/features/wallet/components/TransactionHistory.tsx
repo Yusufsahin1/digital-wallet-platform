@@ -43,16 +43,19 @@ export function TransactionHistory({ language }: { language: Language }) {
       <ul>
         {items.map(item => {
           const incoming = item.amount > 0
+          const icon = item.transactionType === 'DEPOSIT' ? 'deposit'
+            : item.transactionType === 'WITHDRAWAL' ? 'withdraw'
+            : incoming ? 'received' : 'transfer'
           const label = item.transactionType === 'TRANSFER'
             ? (incoming ? text.received : text.sent) : text[item.transactionType]
           return (
-            <li key={item.transactionId}>
-              <Icon name={incoming ? 'received' : 'transfer'} size={20} />
+            <li key={item.transactionId} className={incoming ? 'incoming' : undefined}>
+              <Icon name={icon} size={18} />
               <div>
                 <p>{label}</p>
                 <time dateTime={item.createdAt}>{date.format(new Date(item.createdAt))}</time>
               </div>
-              <span className={incoming ? 'credit' : undefined}>{money.format(item.amount)}</span>
+              <span>{money.format(item.amount)}</span>
             </li>
           )
         })}

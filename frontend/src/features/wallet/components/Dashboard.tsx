@@ -59,7 +59,7 @@ export function Dashboard({ language }: { language: Language }) {
 
   return (
     <div className="w-full">
-      <div className="mb-8 flex items-center justify-between">
+      <div className="mb-6 flex items-center justify-between">
         <h1>{text.heading}</h1>
         {typeof state === 'object' && (
           <button className="refresh-wallet" onClick={() => load('read')}>
