@@ -42,7 +42,7 @@ docker compose up -d --build --wait
 
 If a local PostgreSQL server uses port 5432, set `POSTGRES_PORT=5433` in `.env` before starting. Use a fresh shell if you previously set database passwords in PowerShell. Shell variables take precedence over `.env`.
 
-The first build downloads Java images and Maven dependencies. Identity Service and Wallet Service wait for PostgreSQL and Eureka. The gateway checks the registration route with an OPTIONS request that creates no accounts. Discovery can take a minute to converge. Open the [Eureka dashboard](http://localhost:8761/) to see `API-GATEWAY`, `IDENTITY-SERVICE` and `WALLET-SERVICE`.
+The first build downloads Java images and Maven dependencies. Identity, Wallet and Payment services wait for PostgreSQL and Eureka. The gateway checks the registration route with an OPTIONS request that creates no accounts. Discovery can take a minute to converge. Open the [Eureka dashboard](http://localhost:8761/) to see `API-GATEWAY`, `IDENTITY-SERVICE`, `WALLET-SERVICE` and `PAYMENT-SERVICE`.
 
 Use the [registration example](#customer-registration) through port 8080. Compose keeps Identity Service on the internal network. To check status or stop the stack while keeping database contents, run the corresponding command below.
 
@@ -152,6 +152,27 @@ To run only the transaction service integration tests with the same database set
 ```
 
 The suite checks that a second PostgreSQL connection can lock an unrelated wallet while both transfer wallets are locked, then access all three after commit. Concurrent requests exercise retries, conflicting recipients, competing debits, the receiving wallet's balance cap and opposite transfer directions. The tests compare each wallet's balance with its signed ledger total and check receipt counts separately because only the sender receives a transfer receipt.
+
+## Payment Service
+
+Payment Service registers with Eureka at `payment-service:8083` on the internal Compose network. It connects to `payment_db` as `payment_app`. Flyway initializes its schema history and Hibernate validates entity mappings. There are no payment tables or public payment endpoints yet.
+
+To start the service with PostgreSQL and Eureka from the repository root, run the following commands.
+
+```powershell
+docker compose up -d --build --wait payment-service
+docker compose ps payment-service
+docker compose exec payment-service curl -i -X OPTIONS http://127.0.0.1:8083/error
+```
+
+The temporary Compose probe checks HTTP responsiveness through Spring Boot's error route. Check the [Eureka dashboard](http://localhost:8761/) for registration. To verify the database connection and Flyway initialization, run the following commands while the service is running.
+
+```powershell
+docker compose exec postgres psql -U postgres -d payment_db -c "SELECT datname, usename FROM pg_stat_activity WHERE datname = 'payment_db' AND usename = 'payment_app' LIMIT 1"
+docker compose exec postgres psql -U postgres -d payment_db -c "SELECT count(*) FROM flyway_schema_history"
+```
+
+For local development, run `.\mvnw.cmd clean verify` in `backend/payment-service` with JDK 21. The context test excludes the database. To run the application outside Compose, set `PAYMENT_DB_PASSWORD` and, if needed, `PAYMENT_DB_URL` in the process environment. The default URL is `jdbc:postgresql://127.0.0.1:5432/payment_db`. Eureka is disabled by default outside Compose.
 
 ## Discovery server
 

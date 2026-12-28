@@ -1,0 +1,27 @@
+server:
+  address: 127.0.0.1
+  port: 8083
+
+spring:
+  application:
+    name: payment-service
+  datasource:
+    url: ${PAYMENT_DB_URL:jdbc:postgresql://127.0.0.1:5432/payment_db}
+    username: ${PAYMENT_DB_USER:payment_app}
+    password: ${PAYMENT_DB_PASSWORD}
+    hikari:
+      data-source-properties:
+        logServerErrorDetail: false
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+eureka:
+  client:
+    enabled: ${EUREKA_ENABLED:false}
+    fetch-registry: false
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
+  instance:
+    hostname: ${EUREKA_INSTANCE_HOSTNAME:localhost}
