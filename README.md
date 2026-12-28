@@ -20,7 +20,11 @@ After sign-in, the [dashboard](http://127.0.0.1:5173/dashboard) loads the curren
 
 Select **Deposit** or **Withdraw** on an active wallet. Enter an amount from TRY 1 to 50,000 without grouping separators. The form accepts either a comma or a period and up to two decimal places. After a successful request the dashboard reloads the current balance.
 
-If a response is lost, use **Review pending transaction** in the same tab to retry with the original amount and idempotency key. The browser keeps the pending request in wallet-specific session storage across reloads. Closing the tab can discard it. Check the wallet before starting a new transaction in another tab.
+To try **Transfer**, open personal wallets for two different accounts. Copy the receiving wallet's number, then sign in as the sender and fund the wallet. Enter the recipient's 12-digit number and an amount between TRY 0.01 and 25,000.00. Spaces between digits are accepted. Check the number before submitting.
+
+**Transaction history** shows the five most recent entries. Select **Show more** for older entries. A transfer appears as a debit for the sender and a credit for the recipient. Use **Refresh** to check for incoming funds. The dashboard reloads both the balance and history after a successful transaction.
+
+If a response is lost, use **Review pending transaction** in the same tab to retry with the original amount, recipient (for transfers) and idempotency key. The browser keeps the pending request in wallet-specific session storage across reloads. Closing the tab can discard it. Check the wallet before starting a new transaction in another tab.
 
 The client keeps the access token in memory. It uses the HttpOnly cookie to restore the session on page load and refreshes the token shortly before expiry. A 401 on the initial refresh is expected without a session. Concurrent refresh calls share one request within a tab. Browsers with Web Locks also serialize cookie changes across tabs on the same origin.
 

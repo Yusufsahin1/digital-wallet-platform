@@ -1,4 +1,6 @@
 const paths = {
+  transfer: 'M5 19 19 5M6 5h13v13',
+  received: 'M19 5 5 19M5 6v13h13',
   deposit: 'M12 3v13m-5-5 5 5 5-5M4 16v4h16v-4',
   withdraw: 'M12 16V3m-5 5 5-5 5 5M4 16v4h16v-4',
   wallet: 'M20 8V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V6m18 6h-4a2 2 0 0 0 0 4h4',

@@ -6,12 +6,14 @@ import { WalletArtwork } from '../../auth/components/WalletArtwork'
 import { walletCopy } from '../copy'
 import { getWallet, openWallet, WalletError, type CashAction, type Wallet } from '../services/walletApi'
 import { WalletOverview } from './WalletOverview'
+import { TransactionHistory } from './TransactionHistory'
 import '../dashboard.css'
 
 type State = 'loading' | 'empty' | 'opening' | 'denied' | 'failed' | 'uncertain' | Wallet
 
 export function Dashboard({ language }: { language: Language }) {
   const text = walletCopy[language]
+  const success = { deposit: text.depositDone, withdraw: text.withdrawDone, transfer: text.transferDone }
   const { session, expireSession } = useAuth()
   const token = session.status === 'authenticated' ? session.accessToken : undefined
   const [state, setState] = useState<State>('loading')
@@ -90,9 +92,10 @@ export function Dashboard({ language }: { language: Language }) {
       )}
       {completed && (
         <p className="cash-success" role="status">
-          <Icon name="check" />{completed === 'deposit' ? text.depositDone : text.withdrawDone}
+          <Icon name="check" />{success[completed]}
         </p>
       )}
+      {typeof state === 'object' && <TransactionHistory language={language} />}
     </div>
   )
 }
