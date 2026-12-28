@@ -2,7 +2,7 @@ export const copy = {
   en: {
     language: 'Language', light: 'Switch to light mode', dark: 'Switch to dark mode',
     login: 'Welcome back', register: 'Create an account',
-    loginIntro: 'Sign in to your digital wallet.', registerIntro: 'Enter your details to set up your digital wallet.',
+    loginIntro: 'Sign in to your digital wallet.', registerIntro: 'Enter your details to create your account.',
     email: 'Email address', password: 'Password', confirm: 'Confirm password',
     emailHint: 'you@example.com', passwordHint: 'Enter your password',
     newPassword: 'Create a password', repeat: 'Re-enter your password',
@@ -31,7 +31,7 @@ export const copy = {
   tr: {
     language: 'Dil', light: 'Açık temaya geç', dark: 'Koyu temaya geç',
     login: 'Tekrar hoş geldin', register: 'Hesap oluştur',
-    loginIntro: 'Dijital cüzdanına giriş yap.', registerIntro: 'Dijital cüzdanını oluşturmak için bilgilerini gir.',
+    loginIntro: 'Dijital cüzdanına giriş yap.', registerIntro: 'Hesabını oluşturmak için bilgilerini gir.',
     email: 'E-posta adresi', password: 'Parola', confirm: 'Parolayı doğrula',
     emailHint: 'ornek@eposta.com', passwordHint: 'Parolanı gir',
     newPassword: 'Parola oluştur', repeat: 'Parolanı tekrar gir',

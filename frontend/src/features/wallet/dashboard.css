@@ -1,0 +1,61 @@
+.account-layout { max-width: 1080px; margin: auto; }
+.account-layout > section { min-height: 100dvh; }
+.account-layout header { border-bottom: 1px solid var(--line); padding-block: 16px; }
+.account-nav { margin-right: auto; display: flex; gap: 28px; align-self: stretch; }
+.account-nav a, .refresh-wallet { display: flex; gap: 8px; align-items: center; }
+.account-nav a { position: relative; color: var(--secondary); font-size: 15px; }
+.account-nav a.active, .account-nav a:hover { color: var(--accent); text-decoration: none; }
+.account-nav a.active::after {
+  content: ""; position: absolute; inset: auto 0 -17px; height: 3px; background: var(--accent);
+}
+.account-content {
+  flex: 1; display: flex; justify-content: center; align-items: start;
+  padding-block: clamp(42px, 10vh, 110px) 36px;
+}
+.refresh-wallet { font-size: 14px; color: var(--accent); font-weight: 600; padding-block: 10px; }
+.refresh-wallet:hover { text-decoration: underline; }
+.open-wallet, .wallet-overview { display: grid; grid-template-columns: 1.12fr 1fr; align-items: center; }
+.open-wallet {
+  border-radius: 20px; overflow: hidden; background: var(--field);
+  border: 1px solid var(--line);
+}
+.open-wallet .artwork { height: 100%; min-height: 350px; }
+.wallet-invitation { padding: clamp(28px, 5vw, 64px); }
+.wallet-invitation h2, .wallet-details h2 { font-size: 24px; font-weight: 600; letter-spacing: -.03em; }
+.wallet-invitation p { margin: 12px 0 28px; color: var(--secondary); line-height: 1.6; }
+.wallet-overview { gap: clamp(32px, 6vw, 84px); }
+.balance-card {
+  position: relative; isolation: isolate; overflow: hidden; border-radius: 20px;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 32px;
+  min-height: 292px; padding: 26px 32px; color: white; font-size: 15px;
+  background: linear-gradient(130deg, #087757, #00543f 58%, #022f2a);
+}
+.balance-card > svg {
+  position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1;
+  fill: none; stroke: #b7f6c7; stroke-width: .85; opacity: .55;
+  mask-image: linear-gradient(90deg, transparent 38%, black 94%);
+}
+.balance-card .icon-button:hover { background: #ffffff20; }
+.balance-card .icon-button:focus-visible { outline-color: white; }
+.balance-value { font-size: clamp(2rem, 4vw, 3rem); font-weight: 600; line-height: 1.2; letter-spacing: -.04em; overflow-wrap: anywhere; }
+.wallet-details h2 { margin-bottom: 14px; }
+.wallet-details dl > div { display: flex; justify-content: space-between; gap: 12px; padding-block: 15px; }
+.wallet-details dl > div + div { border-top: 1px solid var(--line); }
+.wallet-details dt { color: var(--secondary); }
+.wallet-details dd { text-align: right; font-weight: 600; }
+
+@media (max-width: 760px) {
+  .account-layout { max-width: 580px; }
+  .account-layout header { gap: 8px; }
+  .account-nav { gap: 16px; }
+  .account-nav svg, .account-layout .divider { display: none; }
+  .wallet-overview, .open-wallet { grid-template-columns: minmax(0, 1fr); }
+  .open-wallet .artwork { min-height: 0; height: min(64vw, 265px); }
+  .balance-card { padding: 16px 22px; min-height: 220px; }
+  .account-content { padding-top: 36px; }
+}
+@media (max-width: 400px) {
+  .account-layout > section { padding-inline: 16px; }
+  .account-layout .language > svg { display: none; }
+  .account-nav a { font-size: 14px; }
+}

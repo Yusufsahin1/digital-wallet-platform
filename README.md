@@ -16,6 +16,8 @@ npm run dev
 
 Start the Docker Compose stack below before opening the app. Open [Create account](http://127.0.0.1:5173/register), register a test account, then [sign in](http://127.0.0.1:5173/login). The protected [profile](http://127.0.0.1:5173/profile) loads the email, role, account status and user ID from `GET /api/v1/users/me`. Select **Sign out** to end the session. On success the app clears its in-memory token and notifies other open tabs on the same origin through BroadcastChannel.
 
+After sign-in, the [dashboard](http://127.0.0.1:5173/dashboard) loads the current wallet. Select **Open wallet** to create one if needed. Use the eye icon to hide the balance, copy the 12-digit wallet number with the copy button, or select **Refresh** to load the latest balance. **My profile** opens the account details and sign-out controls.
+
 The client keeps the access token in memory. It uses the HttpOnly cookie to restore the session on page load and refreshes the token shortly before expiry. A 401 on the initial refresh is expected without a session. Concurrent refresh calls share one request within a tab. Browsers with Web Locks also serialize cookie changes across tabs on the same origin.
 
 The app remembers the language and theme in local storage. English and light mode are the defaults.

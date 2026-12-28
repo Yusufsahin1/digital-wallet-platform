@@ -1,0 +1,26 @@
+export const walletCopy = {
+  en: {
+    title: 'Wallet', heading: 'My wallet', details: 'Wallet details', balance: 'Balance',
+    number: 'Wallet number', type: 'Wallet type', currency: 'Currency', status: 'Status', opened: 'Opened on',
+    CUSTOMER: 'Personal', MERCHANT: 'Business', ACTIVE: 'Active', FROZEN: 'Frozen', CLOSED: 'Closed',
+    refresh: 'Refresh', hide: 'Hide balance', show: 'Show balance', copy: 'Copy wallet number',
+    copied: 'Copied', copyFailed: 'Select the number and copy it manually.',
+    empty: 'Open your wallet', intro: 'Create a wallet in Turkish lira and get your own 12-digit wallet number.',
+    open: 'Open wallet', opening: 'Opening wallet…', loading: 'Loading wallet…',
+    denied: 'This account cannot access a wallet.', failed: 'We couldn’t load your wallet.',
+    uncertain: 'We couldn’t confirm whether your wallet opened. Check again before retrying.',
+    retry: 'Check again',
+  },
+  tr: {
+    title: 'Cüzdan', heading: 'Cüzdanım', details: 'Cüzdan bilgileri', balance: 'Bakiye',
+    number: 'Cüzdan numarası', type: 'Cüzdan türü', currency: 'Para birimi', status: 'Durum', opened: 'Açılış tarihi',
+    CUSTOMER: 'Bireysel', MERCHANT: 'İşletme', ACTIVE: 'Aktif', FROZEN: 'Dondurulmuş', CLOSED: 'Kapalı',
+    refresh: 'Yenile', hide: 'Bakiyeyi gizle', show: 'Bakiyeyi göster', copy: 'Cüzdan numarasını kopyala',
+    copied: 'Kopyalandı', copyFailed: 'Numarayı seçip elle kopyala.',
+    empty: 'Cüzdanını aç', intro: 'Türk lirası cüzdanını oluştur ve 12 haneli cüzdan numaranı al.',
+    open: 'Cüzdan aç', opening: 'Cüzdan açılıyor…', loading: 'Cüzdan yükleniyor…',
+    denied: 'Bu hesabın cüzdana erişim izni yok.', failed: 'Cüzdanın yüklenemedi.',
+    uncertain: 'Cüzdanının açıldığını doğrulayamadık. Yeniden denemeden önce kontrol et.',
+    retry: 'Tekrar kontrol et',
+  },
+}
