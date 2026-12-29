@@ -36,6 +36,27 @@ class RegistrationControllerIT {
 	private final String localPart = UUID.randomUUID().toString();
 
 	@Test
+	void registersMerchantAndPreventsReusingEmailAcrossRoles() throws Exception {
+		String body = """
+				{"email":" %s@EXAMPLE.TEST ", "password":"registration test passphrase"}
+				""".formatted(localPart);
+		mockMvc.perform(post("/api/v1/auth/register/merchant").contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.email").value(localPart + "@example.test"))
+				.andExpect(jsonPath("$.role").value("MERCHANT"))
+				.andExpect(jsonPath("$.status").value("ACTIVE"))
+				.andExpect(jsonPath("$.passwordHash").doesNotExist());
+		register(body).andExpect(status().isConflict());
+	}
+
+	@Test
+	void rejectsRoleOnMerchantRegistration() throws Exception {
+		mockMvc.perform(post("/api/v1/auth/register/merchant").contentType(MediaType.APPLICATION_JSON).content("""
+				{"email":"%s@example.test","password":"registration test passphrase","role":"ADMIN"}
+				""".formatted(localPart))).andExpect(status().isBadRequest());
+	}
+
+	@Test
 	void returnsOnlyPublicCustomerDetails() throws Exception {
 		register("""
 				{"email":" %s@EXAMPLE.TEST ", "password":"registration test passphrase"}

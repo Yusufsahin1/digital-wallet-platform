@@ -24,4 +24,10 @@ public class RegistrationController {
 	public RegistrationResponse register(@Valid @RequestBody RegistrationRequest request) {
 		return registrationService.register(request);
 	}
+
+	@PostMapping("/api/v1/auth/register/merchant")
+	@ResponseStatus(HttpStatus.CREATED)
+	public RegistrationResponse registerMerchant(@Valid @RequestBody RegistrationRequest request) {
+		return registrationService.registerMerchant(request);
+	}
 }

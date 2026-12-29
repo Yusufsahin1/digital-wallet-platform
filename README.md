@@ -196,7 +196,7 @@ cd backend/api-gateway
 java -jar target/api-gateway-0.0.1-SNAPSHOT.jar
 ```
 
-The gateway listens at `http://localhost:8080` and registers as `API-GATEWAY`. It forwards POST and OPTIONS for `register`, `login`, `refresh` and `logout` under `/api/v1/auth` to `lb://identity-service`. It also accepts authenticated GET requests for `/api/v1/users/me` and the [wallet routes](#wallet-service). Unlisted paths return HTTP 404. A matching request can return HTTP 503 while no instance is available through Eureka.
+The gateway listens at `http://localhost:8080` and registers as `API-GATEWAY`. It forwards POST and OPTIONS for `register`, `register/merchant`, `login`, `refresh` and `logout` under `/api/v1/auth` to `lb://identity-service`. It also accepts authenticated GET requests for `/api/v1/users/me` and the [wallet routes](#wallet-service). Unlisted paths return HTTP 404. A matching request can return HTTP 503 while no instance is available through Eureka.
 
 The gateway obtains the public RSA signing key from Identity's internal `/.well-known/jwks.json` endpoint. The JWT header's `kid` identifies the key. In Compose, `IDENTITY_JWK_SET_URI` points to `http://identity-service:8081/.well-known/jwks.json`. For host runs it defaults to `http://127.0.0.1:8081/.well-known/jwks.json`. Use a trusted HTTPS endpoint outside local development. Only Identity Service mounts the private key volume.
 
@@ -227,7 +227,7 @@ For local development with JDK 21 and Docker, run this PowerShell script from th
 
 The local service listens on `127.0.0.1:8081` and connects to `identity_db` as `identity_app`. Flyway applies migrations and Hibernate validates the mapping. To launch from an IDE instead, set `IDENTITY_DB_PASSWORD` and `IDENTITY_DB_URL` in the run configuration. For example, use `jdbc:postgresql://127.0.0.1:5433/identity_db` for host port 5433. Eureka is off by default for local development. Set `EUREKA_ENABLED=true` to register with a locally running Eureka server.
 
-To include the PostgreSQL mapping, repository and registration tests, set `IDENTITY_TEST_DB_URL` and `IDENTITY_TEST_DB_PASSWORD` for a dedicated test database owned by `identity_app`. Flyway applies pending migrations to that database. The tests roll back their inserts. Run the following command from `backend/identity-service`.
+To include the PostgreSQL mapping, repository and registration tests, set `IDENTITY_TEST_DB_URL` and `IDENTITY_TEST_DB_PASSWORD` for a dedicated test database owned by `identity_app`. Flyway applies pending migrations to that database. Use a database without admins and leave the admin variables unset. The concurrent bootstrap test commits and removes its own admin. Other registration tests roll back their inserts. Run the following command from `backend/identity-service`.
 
 ```powershell
 .\mvnw.cmd "-Dtest=*Test,*Tests,*IT" verify
@@ -256,6 +256,21 @@ Passwords must contain at least 15 Unicode code points and fit within 72 UTF-8 b
 | 409 Conflict | The normalized email is already registered. |
 
 The 400 and 409 responses use `application/problem+json`.
+
+### Merchant registration
+
+Use a separate email for the merchant account. The same validation and email uniqueness rules apply across roles. The server assigns `MERCHANT` and `ACTIVE`. Registration alone does not grant payment approval.
+
+```powershell
+$body = @{ email = 'merchant@example.test'; password = 'local merchant passphrase' } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8080/api/v1/auth/register/merchant' -ContentType 'application/json' -Body $body
+```
+
+### First local admin
+
+Optionally set both `IDENTITY_ADMIN_EMAIL` and `IDENTITY_ADMIN_PASSWORD` in the ignored `.env` before starting Compose. Use a fresh address and the same password rules as registration. For a host JVM, set both process variables directly. Leave both empty to disable setup.
+
+Identity creates the first admin at startup. Incomplete or invalid credentials and email collisions with customers or merchants stop startup. An existing admin keeps its password and prevents creation of another admin. After creation, clear both values and recreate the Identity container. Use the normal login endpoint. There is no public admin registration route.
 
 ### Login
 

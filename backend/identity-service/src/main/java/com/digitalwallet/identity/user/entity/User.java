@@ -52,10 +52,22 @@ public class User {
 	}
 
 	public static User createCustomer(String email, String passwordHash) {
+		return create(email, passwordHash, UserRole.CUSTOMER);
+	}
+
+	public static User createMerchant(String email, String passwordHash) {
+		return create(email, passwordHash, UserRole.MERCHANT);
+	}
+
+	public static User createAdmin(String email, String passwordHash) {
+		return create(email, passwordHash, UserRole.ADMIN);
+	}
+
+	private static User create(String email, String passwordHash, UserRole role) {
 		User user = new User();
 		user.email = normalizeEmail(email);
 		user.passwordHash = Objects.requireNonNull(passwordHash);
-		user.role = UserRole.CUSTOMER;
+		user.role = role;
 		user.status = UserStatus.ACTIVE;
 		return user;
 	}

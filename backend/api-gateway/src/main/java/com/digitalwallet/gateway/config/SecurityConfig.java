@@ -70,7 +70,8 @@ public class SecurityConfig {
 	@Bean
 	SecurityWebFilterChain publicEndpoints(ServerHttpSecurity http) {
 		// An expired access token must not prevent cookie-based refresh or logout.
-		String[] paths = {"/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout"};
+		String[] paths = {"/api/v1/auth/register", "/api/v1/auth/register/merchant",
+				"/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout"};
 		return stateless(http)
 				.authorizeExchange(auth -> auth
 						.pathMatchers(HttpMethod.POST, paths).permitAll()

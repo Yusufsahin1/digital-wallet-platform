@@ -160,6 +160,15 @@ class ApiGatewayApplicationTests {
 	}
 
 	@Test
+	void forwardsMerchantRegistrationButDoesNotExposeAdminRegistration() throws Exception {
+		String path = "/api/v1/auth/register/merchant";
+		assertThat(send("POST", path).body()).isEqualTo("POST " + path);
+		assertThat(send("OPTIONS", path).statusCode()).isEqualTo(200);
+		assertThat(send("GET", path).statusCode()).isEqualTo(404);
+		assertThat(send("POST", "/api/v1/auth/register/admin").statusCode()).isEqualTo(404);
+	}
+
+	@Test
 	void forwardsLoginOnlyForAllowedMethods() throws IOException, InterruptedException {
 		var response = send("POST", "/api/v1/auth/login");
 		assertThat(response.statusCode()).isEqualTo(200);
