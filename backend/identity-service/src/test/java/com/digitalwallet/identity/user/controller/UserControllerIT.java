@@ -110,7 +110,7 @@ class UserControllerIT {
 
 	@Test
 	void allowsTheComposeHealthProbe() throws Exception {
-		mockMvc.perform(options("/api/v1/auth/register")).andExpect(status().isOk());
+		mockMvc.perform(options("/api/v1/auth/register/customer")).andExpect(status().isOk());
 	}
 
 	private ResultActions profile(String token) throws Exception {

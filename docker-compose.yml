@@ -30,7 +30,7 @@ services:
     volumes:
       - identity-keys:/app/keys
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "-X", "OPTIONS", "http://127.0.0.1:8081/api/v1/auth/register"]
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "-X", "OPTIONS", "http://127.0.0.1:8081/api/v1/auth/register/customer"]
       interval: 5s
       timeout: 3s
       retries: 12
@@ -89,7 +89,7 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "-X", "OPTIONS", "http://127.0.0.1:8080/api/v1/auth/register"]
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "-X", "OPTIONS", "http://127.0.0.1:8080/api/v1/auth/register/customer"]
       interval: 10s
       timeout: 5s
       retries: 12

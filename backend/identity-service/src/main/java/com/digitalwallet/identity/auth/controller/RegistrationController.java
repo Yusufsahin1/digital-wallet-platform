@@ -19,7 +19,7 @@ public class RegistrationController {
 		this.registrationService = registrationService;
 	}
 
-	@PostMapping("/api/v1/auth/register")
+	@PostMapping("/api/v1/auth/register/customer")
 	@ResponseStatus(HttpStatus.CREATED)
 	public RegistrationResponse register(@Valid @RequestBody RegistrationRequest request) {
 		return registrationService.register(request);

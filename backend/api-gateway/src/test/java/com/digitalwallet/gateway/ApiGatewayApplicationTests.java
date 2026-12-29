@@ -152,11 +152,11 @@ class ApiGatewayApplicationTests {
 	}
 
 	@Test
-	void forwardsRegistrationToTheDiscoveredInstance() throws IOException, InterruptedException {
-		var response = send("POST", "/api/v1/auth/register?source=gateway");
+	void forwardsCustomerRegistrationToTheDiscoveredInstance() throws IOException, InterruptedException {
+		var response = send("POST", "/api/v1/auth/register/customer?source=gateway");
 
 		assertThat(response.statusCode()).isEqualTo(200);
-		assertThat(response.body()).isEqualTo("POST /api/v1/auth/register?source=gateway");
+		assertThat(response.body()).isEqualTo("POST /api/v1/auth/register/customer?source=gateway");
 	}
 
 	@Test
@@ -186,13 +186,15 @@ class ApiGatewayApplicationTests {
 
 	@Test
 	void forwardsTheReadinessProbe() throws IOException, InterruptedException {
-		assertThat(send("OPTIONS", "/api/v1/auth/register").statusCode()).isEqualTo(200);
+		assertThat(send("OPTIONS", "/api/v1/auth/register/customer").statusCode()).isEqualTo(200);
 	}
 
 	@Test
 	void returnsNotFoundWhenNoRouteMatches() throws IOException, InterruptedException {
+		assertThat(send("POST", "/api/v1/auth/register").statusCode()).isEqualTo(404);
+		assertThat(send("OPTIONS", "/api/v1/auth/register").statusCode()).isEqualTo(404);
 		assertThat(send("POST", "/api/v1/auth/unmapped").statusCode()).isEqualTo(404);
-		assertThat(send("GET", "/api/v1/auth/register").statusCode()).isEqualTo(404);
+		assertThat(send("GET", "/api/v1/auth/register/customer").statusCode()).isEqualTo(404);
 	}
 
 	private HttpResponse<String> send(String method, String path) throws IOException, InterruptedException {

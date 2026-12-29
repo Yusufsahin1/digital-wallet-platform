@@ -20,7 +20,7 @@ public class SecurityConfig {
 	@Order(1)
 	SecurityFilterChain authenticationEndpoints(HttpSecurity http) throws Exception {
 		// Refresh and logout check a custom header and the refresh cookie, even after the access token expires.
-		return http.securityMatcher("/api/v1/auth/register", "/api/v1/auth/register/merchant", "/api/v1/auth/login",
+		return http.securityMatcher("/api/v1/auth/register/customer", "/api/v1/auth/register/merchant", "/api/v1/auth/login",
 						"/api/v1/auth/refresh", "/api/v1/auth/logout")
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.csrf(AbstractHttpConfigurer::disable)

@@ -6,7 +6,7 @@ export class AuthError extends Error {
   }
 }
 
-async function post(action: 'login' | 'register' | 'refresh' | 'logout', credentials?: Credentials) {
+async function post(action: 'login' | 'register/customer' | 'refresh' | 'logout', credentials?: Credentials) {
   const response = await fetch(`/api/v1/auth/${action}`, {
     method: 'POST',
     credentials: 'same-origin',
@@ -27,7 +27,7 @@ async function post(action: 'login' | 'register' | 'refresh' | 'logout', credent
 }
 
 export async function register(credentials: Credentials): Promise<RegistrationResponse> {
-  const user = await post('register', credentials)
+  const user = await post('register/customer', credentials)
   if (!user?.id || !user.email) throw new Error('Invalid registration response')
   return user
 }

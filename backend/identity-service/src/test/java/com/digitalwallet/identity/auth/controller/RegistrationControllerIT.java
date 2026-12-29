@@ -119,6 +119,6 @@ class RegistrationControllerIT {
 	}
 
 	private ResultActions register(String body) throws Exception {
-		return mockMvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON).content(body));
+		return mockMvc.perform(post("/api/v1/auth/register/customer").contentType(MediaType.APPLICATION_JSON).content(body));
 	}
 }

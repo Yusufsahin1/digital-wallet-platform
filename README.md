@@ -196,7 +196,7 @@ cd backend/api-gateway
 java -jar target/api-gateway-0.0.1-SNAPSHOT.jar
 ```
 
-The gateway listens at `http://localhost:8080` and registers as `API-GATEWAY`. It forwards POST and OPTIONS for `register`, `register/merchant`, `login`, `refresh` and `logout` under `/api/v1/auth` to `lb://identity-service`. It also accepts authenticated GET requests for `/api/v1/users/me` and the [wallet routes](#wallet-service). Unlisted paths return HTTP 404. A matching request can return HTTP 503 while no instance is available through Eureka.
+The gateway listens at `http://localhost:8080` and registers as `API-GATEWAY`. It forwards POST and OPTIONS for `register/customer`, `register/merchant`, `login`, `refresh` and `logout` under `/api/v1/auth` to `lb://identity-service`. It also accepts authenticated GET requests for `/api/v1/users/me` and the [wallet routes](#wallet-service). Unlisted paths return HTTP 404. A matching request can return HTTP 503 while no instance is available through Eureka.
 
 The gateway obtains the public RSA signing key from Identity's internal `/.well-known/jwks.json` endpoint. The JWT header's `kid` identifies the key. In Compose, `IDENTITY_JWK_SET_URI` points to `http://identity-service:8081/.well-known/jwks.json`. For host runs it defaults to `http://127.0.0.1:8081/.well-known/jwks.json`. Use a trusted HTTPS endpoint outside local development. Only Identity Service mounts the private key volume.
 
@@ -242,7 +242,7 @@ $body = @{
     email = 'customer@example.test'
     password = 'local test passphrase'
 } | ConvertTo-Json
-Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8080/api/v1/auth/register' -ContentType 'application/json' -Body $body
+Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8080/api/v1/auth/register/customer' -ContentType 'application/json' -Body $body
 ```
 
 The request accepts only `email` and `password`. Any additional field, including `role`, results in HTTP 400 and no account is created. The server assigns the customer role and normalizes the email address.
