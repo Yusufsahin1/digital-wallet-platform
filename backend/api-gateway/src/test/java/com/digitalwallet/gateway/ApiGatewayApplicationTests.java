@@ -45,6 +45,7 @@ class ApiGatewayApplicationTests {
 	private static final RSAKey signingKey = generateKey();
 	private static final HttpServer upstream = startUpstream();
 	private static final HttpServer wallet = startWallet();
+	private static final HttpServer payment = startPayment();
 	private static final AtomicInteger walletRequests = new AtomicInteger();
 
 	@LocalServerPort
@@ -52,6 +53,8 @@ class ApiGatewayApplicationTests {
 
 	@DynamicPropertySource
 	static void configureInstances(DynamicPropertyRegistry registry) {
+		registry.add("spring.cloud.discovery.client.simple.instances.payment-service[0].uri",
+				() -> "http://127.0.0.1:" + payment.getAddress().getPort());
 		registry.add("spring.cloud.discovery.client.simple.instances.wallet-service[0].uri",
 				() -> "http://127.0.0.1:" + wallet.getAddress().getPort());
 		registry.add("identity.jwt.jwk-set-uri",
@@ -64,6 +67,38 @@ class ApiGatewayApplicationTests {
 	static void stopUpstream() {
 		upstream.stop(0);
 		wallet.stop(0);
+		payment.stop(0);
+	}
+
+	@Test
+	void routesOnlyAuthenticatedApplicationMethodsToPayment() throws Exception {
+		String path = "/api/v1/merchant-applications";
+		var merchant = sign(signingKey, c -> c.claim("role", "MERCHANT"));
+		var refresh = sign(signingKey, c -> c.claim("token_use", "refresh"));
+		for (String token : new String[]{null, "invalid", refresh}) {
+			assertThat(send("POST", path, token).statusCode()).isEqualTo(401);
+			assertThat(send("GET", path + "/me", token).statusCode()).isEqualTo(401);
+		}
+		assertThat(send("POST", path, merchant).statusCode()).isEqualTo(204);
+		assertThat(send("GET", path + "/me", merchant).statusCode()).isEqualTo(204);
+		assertThat(send("GET", path, merchant).statusCode()).isEqualTo(404);
+		assertThat(send("POST", path + "/me", merchant).statusCode()).isEqualTo(404);
+	}
+
+	private static HttpServer startPayment() {
+		try {
+			var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+			server.createContext("/api/v1/merchant-applications", exchange -> {
+				try (exchange) {
+					String bearer = exchange.getRequestHeaders().getFirst("Authorization");
+					exchange.sendResponseHeaders(bearer != null && bearer.startsWith("Bearer ") ? 204 : 401, -1);
+				}
+			});
+			server.start();
+			return server;
+		} catch (IOException exception) {
+			throw new UncheckedIOException(exception);
+		}
 	}
 
 	@Test

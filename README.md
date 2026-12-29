@@ -155,17 +155,35 @@ The suite checks that a second PostgreSQL connection can lock an unrelated walle
 
 ## Payment Service
 
-Payment Service registers with Eureka at `payment-service:8083` on the internal Compose network. It connects to `payment_db` as `payment_app`. Flyway initializes its schema history and Hibernate validates entity mappings. There are no payment tables or public payment endpoints yet.
+Payment Service registers with Eureka at `payment-service:8083` on the internal Compose network. It connects to `payment_db` as `payment_app`. Flyway creates the merchant application and profile tables. Hibernate validates the mappings.
+
+### Merchant applications
+
+Start the full stack, [register a merchant](#merchant-registration) and [log in](#login). The gateway and Payment Service verify access tokens independently. Payment requires the MERCHANT role and takes the owner ID from the token.
+
+```powershell
+$applications = 'http://127.0.0.1:8080/api/v1/merchant-applications'
+$bearer = @{ Authorization = "Bearer $($login.accessToken)" }
+$application = @{ businessName = 'Corner Cafe'; businessDescription = 'Coffee and tea' } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri $applications -Headers $bearer -ContentType 'application/json' -Body $application
+Invoke-RestMethod -Uri "$applications/me" -Headers $bearer
+```
+
+POST accepts only a nonblank business name (up to 150 characters) and description (up to 500). A valid submission returns 201 with status `PENDING`. Invalid input returns 400. A pending or approved application blocks another submission with 409, including concurrent requests.
+
+GET returns the caller's latest application or 404. If a response is lost, check this endpoint before resubmitting. A rejected application includes the reason and allows a new submission. An approved application includes the merchant code. Admin review is planned for step 6.2.3.
+
+### Payment Service checks
 
 To start the service with PostgreSQL and Eureka from the repository root, run the following commands.
 
 ```powershell
 docker compose up -d --build --wait payment-service
 docker compose ps payment-service
-docker compose exec payment-service curl -i -X OPTIONS http://127.0.0.1:8083/error
+docker compose exec payment-service curl -i -X OPTIONS http://127.0.0.1:8083/api/v1/merchant-applications
 ```
 
-The temporary Compose probe checks HTTP responsiveness through Spring Boot's error route. Check the [Eureka dashboard](http://localhost:8761/) for registration. To verify the database connection and Flyway initialization, run the following commands while the service is running.
+The Compose probe checks HTTP responsiveness without submitting an application. Check the [Eureka dashboard](http://localhost:8761/) for registration. To verify the database connection and Flyway initialization, run the following commands while the service is running.
 
 ```powershell
 docker compose exec postgres psql -U postgres -d payment_db -c "SELECT datname, usename FROM pg_stat_activity WHERE datname = 'payment_db' AND usename = 'payment_app' LIMIT 1"
@@ -173,6 +191,8 @@ docker compose exec postgres psql -U postgres -d payment_db -c "SELECT count(*) 
 ```
 
 For local development, run `.\mvnw.cmd clean verify` in `backend/payment-service` with JDK 21. The context test excludes the database. To run the application outside Compose, set `PAYMENT_DB_PASSWORD` and, if needed, `PAYMENT_DB_URL` in the process environment. The default URL is `jdbc:postgresql://127.0.0.1:5432/payment_db`. Eureka is disabled by default outside Compose.
+
+To include integration tests, set `PAYMENT_TEST_DB_URL` and `PAYMENT_TEST_DB_PASSWORD` for a dedicated PostgreSQL database owned by `payment_app`. From `backend/payment-service` run `.\mvnw.cmd "-Dtest=*Test,*Tests,*IT" verify`. Tests use a mocked JWT decoder and real database constraints. The concurrency test removes its committed test row.
 
 ## Discovery server
 
