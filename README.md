@@ -155,7 +155,7 @@ The suite checks that a second PostgreSQL connection can lock an unrelated walle
 
 ## Payment Service
 
-Payment Service registers with Eureka at `payment-service:8083` on the internal Compose network. It connects to `payment_db` as `payment_app`. Flyway creates the merchant application and profile tables. Hibernate validates the mappings.
+Payment Service registers with Eureka at `payment-service:8083` on the internal Compose network. It connects to `payment_db` as `payment_app`. Flyway creates the merchant application, profile and payment tables. Hibernate validates the mappings.
 
 ### Merchant applications
 
@@ -200,6 +200,20 @@ Invoke-RestMethod -Method Post -Uri "$reviews/$id/reject" -Headers $admin -Conte
 Both actions return 204 on success. A missing application returns 404 and a second decision returns 409. Refresh the list after each decision. In the merchant session, repeat GET on `/api/v1/merchant-applications/me` to check the result.
 
 Payment locks the application row and records the admin ID and review time. Approval creates the merchant profile and code in the same transaction. A duplicate code triggers a fresh transaction. Three consecutive code collisions return 503 without committing an approval.
+
+### Payment model
+
+Flyway V2 adds `payments`. The model accepts TRY 0.01 through 50,000.00 and rejects fractional kuruş without rounding. A customer can use each idempotency key once. Each payment has a stable UUID, and a successful Wallet transaction can settle only one payment. A version column protects against stale JPA updates.
+
+| Current status | Confirmed event | Next status |
+| --- | --- | --- |
+| PENDING | Wallet posting succeeded | COMPLETED |
+| PENDING | Payment definitively failed | FAILED |
+| COMPLETED | Refund started | REFUND_PENDING |
+| REFUND_PENDING | Refund succeeded | REFUNDED |
+| REFUND_PENDING | Refund definitively failed | COMPLETED |
+
+A timeout leaves the operation pending until its outcome is known. Refund transitions preserve the original Wallet transaction ID. The entity enforces transitions and database checks enforce valid field combinations. Payment and refund HTTP operations, Wallet posting and reconciliation are still pending.
 
 ### Payment Service checks
 
