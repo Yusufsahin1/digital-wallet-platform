@@ -171,7 +171,35 @@ Invoke-RestMethod -Uri "$applications/me" -Headers $bearer
 
 POST accepts only a nonblank business name (up to 150 characters) and description (up to 500). A valid submission returns 201 with status `PENDING`. Invalid input returns 400. A pending or approved application blocks another submission with 409, including concurrent requests.
 
-GET returns the caller's latest application or 404. If a response is lost, check this endpoint before resubmitting. A rejected application includes the reason and allows a new submission. An approved application includes the merchant code. Admin review is planned for step 6.2.3.
+GET returns the caller's latest application or 404. If a response is lost, check this endpoint before resubmitting. A rejected application includes the reason and allows a new submission. An approved application includes the merchant code.
+
+### Admin review
+
+Use the [first local admin](#first-local-admin) account in a separate PowerShell session. Follow the login example with the admin credentials, then list pending applications, oldest first. Pages start at zero and default to 20 items. The maximum size is 100. Check `hasNext` for another page.
+
+```powershell
+$reviews = 'http://127.0.0.1:8080/api/v1/admin/merchant-applications'
+$admin = @{ Authorization = "Bearer $($login.accessToken)" }
+$pending = Invoke-RestMethod -Uri "${reviews}?page=0&size=20" -Headers $admin
+$pending.items
+$id = Read-Host 'Enter the application ID to review'
+```
+
+Choose one action. To approve, send an empty body.
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "$reviews/$id/approve" -Headers $admin
+```
+
+To reject, provide a nonblank reason of up to 500 characters. The merchant can read the reason.
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "$reviews/$id/reject" -Headers $admin -ContentType 'application/json' -Body '{"reason":"Please describe the goods or services offered."}'
+```
+
+Both actions return 204 on success. A missing application returns 404 and a second decision returns 409. Refresh the list after each decision. In the merchant session, repeat GET on `/api/v1/merchant-applications/me` to check the result.
+
+Payment locks the application row and records the admin ID and review time. Approval creates the merchant profile and code in the same transaction. A duplicate code triggers a fresh transaction. Three consecutive code collisions return 503 without committing an approval.
 
 ### Payment Service checks
 
@@ -192,7 +220,7 @@ docker compose exec postgres psql -U postgres -d payment_db -c "SELECT count(*) 
 
 For local development, run `.\mvnw.cmd clean verify` in `backend/payment-service` with JDK 21. The context test excludes the database. To run the application outside Compose, set `PAYMENT_DB_PASSWORD` and, if needed, `PAYMENT_DB_URL` in the process environment. The default URL is `jdbc:postgresql://127.0.0.1:5432/payment_db`. Eureka is disabled by default outside Compose.
 
-To include integration tests, set `PAYMENT_TEST_DB_URL` and `PAYMENT_TEST_DB_PASSWORD` for a dedicated PostgreSQL database owned by `payment_app`. From `backend/payment-service` run `.\mvnw.cmd "-Dtest=*Test,*Tests,*IT" verify`. Tests use a mocked JWT decoder and real database constraints. The concurrency test removes its committed test row.
+To include integration tests, set `PAYMENT_TEST_DB_URL` and `PAYMENT_TEST_DB_PASSWORD` for a dedicated empty PostgreSQL database owned by `payment_app`. From `backend/payment-service` run `.\mvnw.cmd "-Dtest=*Test,*Tests,*IT" verify`. Tests use a mocked JWT decoder and real database constraints. Review and concurrency tests remove their committed test rows.
 
 ## Discovery server
 

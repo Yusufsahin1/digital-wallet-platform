@@ -7,10 +7,21 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
 public class MerchantExceptionHandler {
+
+	@ExceptionHandler(ApplicationAlreadyReviewedException.class)
+	public ProblemDetail alreadyReviewed() {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Application has already been reviewed.");
+	}
+
+	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
+	public ProblemDetail invalidParameter() {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid request parameter.");
+	}
 
 	@ExceptionHandler(ResponseStatusException.class)
 	public ProblemDetail applicationError(ResponseStatusException exception) {
@@ -27,7 +38,6 @@ public class MerchantExceptionHandler {
 
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	public ProblemDetail invalidBody() {
-		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
-				"Provide a JSON object containing only businessName and businessDescription.");
+		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid JSON request body.");
 	}
 }

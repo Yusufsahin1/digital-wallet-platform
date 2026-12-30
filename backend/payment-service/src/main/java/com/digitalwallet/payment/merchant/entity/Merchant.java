@@ -37,4 +37,11 @@ public class Merchant {
 
 	protected Merchant() {
 	}
+
+	Merchant(UUID userId, UUID applicationId, String businessName, String merchantCode) {
+		this.userId = userId;
+		this.applicationId = applicationId;
+		this.businessName = businessName;
+		this.merchantCode = merchantCode;
+	}
 }

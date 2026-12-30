@@ -85,10 +85,25 @@ class ApiGatewayApplicationTests {
 		assertThat(send("POST", path + "/me", merchant).statusCode()).isEqualTo(404);
 	}
 
+	@Test
+	void routesOnlyAuthenticatedAdminReviewMethods() throws Exception {
+		String path = "/api/v1/admin/merchant-applications";
+		var admin = sign(signingKey, c -> c.claim("role", "ADMIN"));
+		assertThat(send("GET", path, null).statusCode()).isEqualTo(401);
+		assertThat(send("GET", path + "?page=0&size=5", admin).statusCode()).isEqualTo(204);
+		assertThat(send("POST", path, admin).statusCode()).isEqualTo(404);
+		for (String action : new String[]{"approve", "reject"}) {
+			String decision = path + "/" + UUID.randomUUID() + "/" + action;
+			assertThat(send("POST", decision, null).statusCode()).isEqualTo(401);
+			assertThat(send("POST", decision, admin).statusCode()).isEqualTo(204);
+			assertThat(send("GET", decision, admin).statusCode()).isEqualTo(404);
+		}
+	}
+
 	private static HttpServer startPayment() {
 		try {
 			var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-			server.createContext("/api/v1/merchant-applications", exchange -> {
+			server.createContext("/api/v1/", exchange -> {
 				try (exchange) {
 					String bearer = exchange.getRequestHeaders().getFirst("Authorization");
 					exchange.sendResponseHeaders(bearer != null && bearer.startsWith("Bearer ") ? 204 : 401, -1);

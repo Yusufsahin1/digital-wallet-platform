@@ -1,9 +1,11 @@
 package com.digitalwallet.payment.merchant.entity;
 
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
 import com.digitalwallet.payment.merchant.enums.ApplicationStatus;
+import com.digitalwallet.payment.merchant.exception.ApplicationAlreadyReviewedException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -53,5 +55,27 @@ public class MerchantApplication {
 		this.businessName = businessName;
 		this.businessDescription = businessDescription;
 		this.status = ApplicationStatus.PENDING;
+	}
+
+	public Merchant approve(UUID adminId, String code) {
+		review(adminId, ApplicationStatus.APPROVED);
+		return new Merchant(userId, id, businessName, code);
+	}
+
+	public void reject(UUID adminId, String reason) {
+		if (reason == null || reason.isBlank() || reason.length() > 500) {
+			throw new IllegalArgumentException("Invalid rejection reason");
+		}
+		review(adminId, ApplicationStatus.REJECTED);
+		rejectionReason = reason.strip();
+	}
+
+	private void review(UUID adminId, ApplicationStatus decision) {
+		if (status != ApplicationStatus.PENDING) {
+			throw new ApplicationAlreadyReviewedException();
+		}
+		reviewedBy = Objects.requireNonNull(adminId);
+		reviewedAt = Instant.now();
+		status = decision;
 	}
 }

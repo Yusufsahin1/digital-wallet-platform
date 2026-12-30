@@ -67,6 +67,9 @@ public class SecurityConfig {
 						.requestMatchers(HttpMethod.OPTIONS, "/api/v1/merchant-applications").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/v1/merchant-applications").hasRole("MERCHANT")
 						.requestMatchers(HttpMethod.GET, "/api/v1/merchant-applications/me").hasRole("MERCHANT")
+						.requestMatchers(HttpMethod.GET, "/api/v1/admin/merchant-applications").hasRole("ADMIN")
+						.requestMatchers(HttpMethod.POST, "/api/v1/admin/merchant-applications/{id}/approve",
+								"/api/v1/admin/merchant-applications/{id}/reject").hasRole("ADMIN")
 						.anyRequest().denyAll())
 				.oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt
 						.decoder(decoder).jwtAuthenticationConverter(converter)))

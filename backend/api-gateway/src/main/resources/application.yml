@@ -30,6 +30,16 @@ spring:
               predicates:
                 - Path=/api/v1/merchant-applications/me
                 - Method=GET
+            - id: pending-merchant-applications
+              uri: lb://payment-service
+              predicates:
+                - Path=/api/v1/admin/merchant-applications
+                - Method=GET
+            - id: merchant-review
+              uri: lb://payment-service
+              predicates:
+                - Path=/api/v1/admin/merchant-applications/{id}/approve,/api/v1/admin/merchant-applications/{id}/reject
+                - Method=POST
             - id: wallet-commands
               uri: lb://wallet-service
               predicates:
