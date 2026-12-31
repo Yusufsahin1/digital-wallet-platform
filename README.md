@@ -239,6 +239,33 @@ Both actions return 204 on success. A missing application returns 404 and a seco
 
 Payment locks the application row and records the admin ID and review time. Approval creates the merchant profile and code in the same transaction. A duplicate code triggers a fresh transaction. Three consecutive code collisions return 503 without committing an approval.
 
+### Customer payments
+
+Configure the matching [service keys](#configure-local-payment-service-keys), approve a merchant and open both wallets. Log in as a customer through the gateway and fund the customer wallet before posting a payment.
+
+```powershell
+$payments = 'http://127.0.0.1:8080/api/v1/payments'
+$headers = @{
+    Authorization = "Bearer $($login.accessToken)"
+    'Idempotency-Key' = [guid]::NewGuid().ToString()
+}
+$payment = @{ merchantCode = 'MRC-12345678'; amount = 3.00 } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri $payments -Headers $headers -ContentType 'application/json' -Body $payment
+```
+
+Replace the example code with the approved merchant's code. Payment identifies the customer from the access token. The request accepts a merchant code and an amount in whole kuruş. All payments are in TRY.
+
+| HTTP status | Meaning |
+| --- | --- |
+| 201 | Created a payment with a definitive `COMPLETED` or `FAILED` result. |
+| 200 | Replayed the stored result. |
+| 202 | The payment is still `PENDING`. |
+| 400 | Invalid body or missing, repeated or invalid idempotency key. |
+| 404 | Merchant code does not identify an approved profile. |
+| 409 | The same customer used the key with different payment data. |
+
+Repeat the exact POST with the same key to read the same payment's latest status. A repeat submission never starts another Wallet call. Use a new key only for a new payment, including a new attempt after a definitive refusal. A pending payment can remain unresolved after a timeout or process restart. Automatic reconciliation is planned for 6.7.
+
 ### Payment model
 
 Flyway V2 adds `payments`. The model accepts TRY 0.01 through 50,000.00 and rejects fractional kuruş without rounding. A customer can use each idempotency key once. Each payment has a stable UUID, and a successful Wallet transaction can settle only one payment. A version column protects against stale JPA updates.
@@ -251,7 +278,7 @@ Flyway V2 adds `payments`. The model accepts TRY 0.01 through 50,000.00 and reje
 | REFUND_PENDING | Refund succeeded | REFUNDED |
 | REFUND_PENDING | Refund definitively failed | COMPLETED |
 
-A timeout leaves the operation pending until its outcome is known. Refund transitions preserve the original Wallet transaction ID. The entity enforces transitions and database checks enforce valid field combinations. Customer-facing payment and refund operations and automatic reconciliation are still pending.
+A timeout leaves the operation pending until its outcome is known. Refund transitions preserve the original Wallet transaction ID. The entity enforces transitions and database checks enforce valid field combinations. Refund operations and automatic reconciliation are still pending.
 
 ### Payment Service checks
 

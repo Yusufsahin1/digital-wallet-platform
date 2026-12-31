@@ -100,6 +100,15 @@ class ApiGatewayApplicationTests {
 		}
 	}
 
+	@Test
+	void forwardsOnlyAuthenticatedPaymentPosts() throws Exception {
+		String path = "/api/v1/payments";
+		String token = sign(signingKey, claims -> claims.claim("role", "CUSTOMER"));
+		assertThat(send("POST", path, null).statusCode()).isEqualTo(401);
+		assertThat(send("POST", path, token).statusCode()).isEqualTo(204);
+		assertThat(send("GET", path, token).statusCode()).isEqualTo(404);
+	}
+
 	private static HttpServer startPayment() {
 		try {
 			var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);

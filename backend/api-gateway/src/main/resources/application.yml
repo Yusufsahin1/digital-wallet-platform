@@ -20,6 +20,11 @@ spring:
               predicates:
                 - Path=/api/v1/users/me
                 - Method=GET
+            - id: customer-payment
+              uri: lb://payment-service
+              predicates:
+                - Path=/api/v1/payments
+                - Method=POST
             - id: merchant-application-submit
               uri: lb://payment-service
               predicates:

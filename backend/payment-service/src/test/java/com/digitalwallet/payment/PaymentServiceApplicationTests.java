@@ -2,6 +2,7 @@ package com.digitalwallet.payment;
 
 import com.digitalwallet.payment.merchant.repository.MerchantApplicationRepository;
 import com.digitalwallet.payment.merchant.service.MerchantReviewService;
+import com.digitalwallet.payment.payment.service.PaymentSubmissionService;
 import com.digitalwallet.payment.payment.service.WalletPostingService;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -21,6 +22,9 @@ class PaymentServiceApplicationTests {
 
 	@MockitoBean
 	private WalletPostingService walletPostingService;
+
+	@MockitoBean
+	private PaymentSubmissionService paymentSubmissionService;
 
 	@Test
 	void contextLoads() {

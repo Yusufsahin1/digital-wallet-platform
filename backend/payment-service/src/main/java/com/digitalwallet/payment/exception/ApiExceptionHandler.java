@@ -1,5 +1,6 @@
-package com.digitalwallet.payment.merchant.exception;
+package com.digitalwallet.payment.exception;
 
+import com.digitalwallet.payment.merchant.exception.ApplicationAlreadyReviewedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -11,7 +12,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
-public class MerchantExceptionHandler {
+public class ApiExceptionHandler {
 
 	@ExceptionHandler(ApplicationAlreadyReviewedException.class)
 	public ProblemDetail alreadyReviewed() {

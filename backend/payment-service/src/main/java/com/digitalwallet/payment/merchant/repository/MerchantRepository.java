@@ -13,4 +13,7 @@ public interface MerchantRepository extends Repository<Merchant, UUID> {
 
 	@Query("select m.userId from Merchant m where m.id = ?1")
 	Optional<UUID> findUserIdById(UUID merchantId);
+
+	@Query("select m.id from Merchant m where m.merchantCode = ?1")
+	Optional<UUID> findIdByCode(String merchantCode);
 }
