@@ -25,5 +25,9 @@ public interface WalletRepository extends Repository<Wallet, UUID> {
 	@Query("select w from Wallet w where w.userId = ?1 or w.walletNumber = ?2 order by w.id")
 	List<Wallet> findTransferWalletsForUpdate(UUID senderUserId, String recipientWalletNumber);
 
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select w from Wallet w where w.userId in (?1, ?2) order by w.id")
+	List<Wallet> findPaymentWalletsForUpdate(UUID customerId, UUID merchantUserId);
+
 	Optional<Wallet> findByWalletNumber(String walletNumber);
 }

@@ -96,6 +96,23 @@ public class Wallet {
 			throw new InvalidTransferException();
 		}
 		BigDecimal value = checkedAmount(amount, MIN_TRANSFER_AMOUNT, MAX_TRANSFER_AMOUNT);
+		moveTo(recipient, value);
+	}
+
+	public void payMerchant(Wallet recipient, BigDecimal amount) {
+		if (userId.equals(recipient.userId) || walletType != WalletType.CUSTOMER
+				|| recipient.walletType != WalletType.MERCHANT) {
+			throw new InvalidTransferException();
+		}
+		moveTo(recipient, paymentAmount(amount));
+	}
+
+	public static BigDecimal paymentAmount(BigDecimal amount) {
+		return normalizeAmount(amount, MIN_TRANSFER_AMOUNT, MAX_CASH_AMOUNT);
+	}
+
+	private void moveTo(Wallet recipient, BigDecimal value) {
+		requireActive();
 		recipient.requireActive();
 		BigDecimal remaining = debitedBalance(value);
 		BigDecimal received = recipient.creditedBalance(value);
@@ -128,6 +145,10 @@ public class Wallet {
 
 	private BigDecimal checkedAmount(BigDecimal amount, BigDecimal min, BigDecimal max) {
 		requireActive();
+		return normalizeAmount(amount, min, max);
+	}
+
+	private static BigDecimal normalizeAmount(BigDecimal amount, BigDecimal min, BigDecimal max) {
 		if (amount == null || amount.compareTo(min) < 0
 				|| amount.compareTo(max) > 0 || amount.stripTrailingZeros().scale() > 2) {
 			throw new InvalidAmountException();

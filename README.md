@@ -137,6 +137,12 @@ Each item contains `transactionId`, `transactionType`, `amount`, `currency` and 
 
 The response includes `page` (default 0), `size` (default 20) and `hasNext`. Increment the page while `hasNext` is true. New transactions can shift page boundaries between requests. A wallet with no entries or a page beyond the last entry returns an empty list. A missing wallet returns 404. Pages outside 0–1,000,000 or sizes outside 1–100 return 400.
 
+### Wallet payment posting
+
+Wallet can post a TRY 0.01 to 50,000.00 payment from an active customer wallet to an active merchant wallet. The two balance updates, the signed ledger entries and the payment result are committed together. Wallet stores successful postings and definitive business rejections by payment ID. A repeated request with the same data returns the stored result. A change to the customer, merchant or amount conflicts.
+
+Payment posting is currently exercised through Wallet service tests. The authenticated internal HTTP endpoints are planned for 6.4.2.
+
 ### Wallet tests
 
 Run `.\mvnw.cmd verify` from `backend/wallet-service` with JDK 21 for the entity, controller, security and context tests. To include repository and service integration tests, set `WALLET_TEST_DB_URL` and `WALLET_TEST_DB_PASSWORD` for a dedicated PostgreSQL test database owned by `wallet_app`. Flyway applies the migrations. Repository tests roll back their changes. Service tests create a private schema and drop it after the test class finishes.
