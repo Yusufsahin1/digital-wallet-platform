@@ -5,6 +5,10 @@ server:
 spring:
   application:
     name: payment-service
+  cloud:
+    loadbalancer:
+      retry:
+        enabled: false
   jackson:
     read:
       strict-duplicate-detection: true
@@ -31,10 +35,16 @@ identity:
     issuer: identity-service
     audience: digital-wallet-api
 
+payment:
+  wallet:
+    service-jwt-private-key: ${PAYMENT_SERVICE_JWT_PRIVATE_KEY:}
+    connect-timeout: ${WALLET_CONNECT_TIMEOUT:2s}
+    read-timeout: ${WALLET_READ_TIMEOUT:5s}
+
 eureka:
   client:
     enabled: ${EUREKA_ENABLED:false}
-    fetch-registry: false
+    fetch-registry: ${EUREKA_ENABLED:false}
     service-url:
       defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
   instance:

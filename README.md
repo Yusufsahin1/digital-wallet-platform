@@ -150,7 +150,30 @@ Wallet exposes the following routes directly to Payment Service on the internal 
 
 Both routes return 200 for a stored outcome. A `COMPLETED` outcome includes `transactionId`. A `FAILED` outcome includes `failureReason`. Invalid requests return 400 and valid requests that reuse an ID with different data return 409. A 404 from lookup leaves the outcome unknown to the caller.
 
-Set `PAYMENT_SERVICE_JWT_PUBLIC_KEY` to the base64-encoded X.509 SubjectPublicKeyInfo RSA public key for Payment. Empty configuration rejects all internal bearer tokens. Wallet requires an RS256 service token with issuer and subject `payment-service`, audience `wallet-service` and a lifetime of at most 60 seconds. The gateway has no routes for these endpoints. Payment token issuance and the HTTP client are planned for 6.4.3.
+Wallet requires an RS256 service token with issuer and subject `payment-service`, audience `wallet-service` and a lifetime of at most 60 seconds. The gateway has no routes for these endpoints.
+
+### Configure local Payment service keys
+
+For an isolated local run, generate a matching key pair with Node.js from the same PowerShell session used to run Compose. This sets environment variables for the current session.
+
+```powershell
+$paymentKeys = @'
+const { generateKeyPairSync } = require("node:crypto");
+const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+console.log(JSON.stringify({
+  publicKey: publicKey.export({ type: "spki", format: "der" }).toString("base64"),
+  privateKey: privateKey.export({ type: "pkcs8", format: "der" }).toString("base64")
+}));
+'@ | node - | ConvertFrom-Json
+$env:PAYMENT_SERVICE_JWT_PUBLIC_KEY = $paymentKeys.publicKey
+$env:PAYMENT_SERVICE_JWT_PRIVATE_KEY = $paymentKeys.privateKey
+Remove-Variable paymentKeys
+docker compose up -d --build --wait
+```
+
+Compose gives the private key to Payment and the public key to Wallet. Both values can also come from the local, Git-ignored `.env` file. Leave them empty to run the existing user and merchant features without Payment-to-Wallet calls. Recreate both services when replacing the pair.
+
+Payment resolves `wallet-service` through Eureka and Spring Cloud LoadBalancer. Its RestClient connect and read timeouts default to two and five seconds. Override `WALLET_CONNECT_TIMEOUT` and `WALLET_READ_TIMEOUT` for local testing. Payment uses the stored payment ID, releases its database connection before HTTP, and opens a short transaction to apply a definitive result. A timeout or Wallet 5xx leaves the payment pending. Customer-facing payment submission is planned for 6.5.
 
 ### Wallet tests
 
@@ -228,7 +251,7 @@ Flyway V2 adds `payments`. The model accepts TRY 0.01 through 50,000.00 and reje
 | REFUND_PENDING | Refund succeeded | REFUNDED |
 | REFUND_PENDING | Refund definitively failed | COMPLETED |
 
-A timeout leaves the operation pending until its outcome is known. Refund transitions preserve the original Wallet transaction ID. The entity enforces transitions and database checks enforce valid field combinations. Payment and refund HTTP operations, Wallet posting and reconciliation are still pending.
+A timeout leaves the operation pending until its outcome is known. Refund transitions preserve the original Wallet transaction ID. The entity enforces transitions and database checks enforce valid field combinations. Customer-facing payment and refund operations and automatic reconciliation are still pending.
 
 ### Payment Service checks
 

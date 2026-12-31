@@ -71,6 +71,9 @@ services:
       EUREKA_ENABLED: "true"
       EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
       EUREKA_INSTANCE_HOSTNAME: payment-service
+      PAYMENT_SERVICE_JWT_PRIVATE_KEY: ${PAYMENT_SERVICE_JWT_PRIVATE_KEY:-}
+      WALLET_CONNECT_TIMEOUT: ${WALLET_CONNECT_TIMEOUT:-2s}
+      WALLET_READ_TIMEOUT: ${WALLET_READ_TIMEOUT:-5s}
       IDENTITY_JWK_SET_URI: http://identity-service:8081/.well-known/jwks.json
     healthcheck:
       test: ["CMD", "curl", "-fsS", "--max-time", "3", "-o", "/dev/null", "-X", "OPTIONS", "http://127.0.0.1:8083/api/v1/merchant-applications"]
