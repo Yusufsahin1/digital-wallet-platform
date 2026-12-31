@@ -5,13 +5,17 @@ import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 
 import com.digitalwallet.wallet.dto.WalletTransactionHistory;
 import com.digitalwallet.wallet.dto.WalletTransactionResult;
+import com.digitalwallet.wallet.entity.PaymentOperation;
+import com.digitalwallet.wallet.enums.PaymentFailure;
 import com.digitalwallet.wallet.enums.WalletType;
 import com.digitalwallet.wallet.exception.IdempotencyConflictException;
 import com.digitalwallet.wallet.exception.InsufficientBalanceException;
@@ -65,12 +69,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class WalletSecurityTests {
 
 	private static RSAKey key;
+	private static RSAKey paymentKey;
 	private static HttpServer jwks;
 	private MockMvc mvc;
 	private static final String TRANSFERS = "/api/v1/wallets/me/transfers";
 	private static final String HISTORY = "/api/v1/wallets/me/transactions";
 	private static final String DEPOSITS = "/api/v1/wallets/me/deposits";
 	private static final String WITHDRAWALS = "/api/v1/wallets/me/withdrawals";
+	private static final String INTERNAL_PAYMENTS = "/internal/v1/payments";
 
 	@MockitoBean
 	private WalletService walletService;
@@ -87,6 +93,9 @@ class WalletSecurityTests {
 	@DynamicPropertySource
 	static void configureKeys(DynamicPropertyRegistry registry) throws IOException, JOSEException {
 		key = new RSAKeyGenerator(2048).keyID("wallet-test").generate();
+		paymentKey = new RSAKeyGenerator(2048).keyID("payment-test").generate();
+		String paymentPublicKey = Base64.getEncoder().encodeToString(paymentKey.toRSAPublicKey().getEncoded());
+		registry.add("wallet.payment-service-public-key", () -> paymentPublicKey);
 		byte[] body = new JWKSet(key.toPublicJWK()).toString().getBytes(StandardCharsets.UTF_8);
 		jwks = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
 		jwks.createContext("/keys", exchange -> {
@@ -108,6 +117,84 @@ class WalletSecurityTests {
 	@BeforeEach
 	void setUp(WebApplicationContext context, @Qualifier("springSecurityFilterChain") Filter security) {
 		mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(security).build();
+	}
+
+	@Test
+	void onlyPaymentTokensWithValidClaimsCanReachInternalPayments() throws Exception {
+		String path = INTERNAL_PAYMENTS + "/" + UUID.randomUUID();
+		mvc.perform(get(path)).andExpect(status().isUnauthorized());
+		for (String token : List.of(
+				sign(key, c -> c.claim("scope", "payments.read")),
+				serviceToken(key, c -> {}),
+				serviceToken(paymentKey, c -> c.issuer("identity-service")),
+				serviceToken(paymentKey, c -> c.subject("another-service")),
+				serviceToken(paymentKey, c -> c.audience("digital-wallet-api")),
+				serviceToken(paymentKey, c -> c.issueTime(null)),
+				serviceToken(paymentKey, c -> c.expirationTime(null)),
+				serviceToken(paymentKey, c -> c.expirationTime(Date.from(Instant.now().minusSeconds(1)))),
+				serviceToken(paymentKey, c -> c.issueTime(Date.from(Instant.now().plusSeconds(5)))),
+				serviceToken(paymentKey, c -> c.expirationTime(Date.from(Instant.now().plusSeconds(120)))))) {
+			mvc.perform(get(path).header("Authorization", token)).andExpect(status().isUnauthorized());
+		}
+		mvc.perform(get("/api/v1/wallets/me").header("Authorization", serviceToken(paymentKey, c -> {})))
+				.andExpect(status().isUnauthorized());
+		verifyNoInteractions(walletPaymentService);
+	}
+
+	@Test
+	void separatesPaymentReadAndWriteScopesAndValidatesPayload() throws Exception {
+		String path = INTERNAL_PAYMENTS + "/" + UUID.randomUUID();
+		String read = serviceToken(paymentKey, c -> c.claim("scope", "payments.read"));
+		String write = serviceToken(paymentKey, c -> c.claim("scope", "payments.write"));
+		mvc.perform(get(path).header("Authorization", write)).andExpect(status().isForbidden());
+		mvc.perform(post(INTERNAL_PAYMENTS).header("Authorization", read)).andExpect(status().isForbidden());
+		mvc.perform(get(path).header("Authorization", serviceToken(paymentKey, c -> c.claim("scope", null))))
+				.andExpect(status().isForbidden());
+		mvc.perform(post(INTERNAL_PAYMENTS).header("Authorization", write).contentType("application/json")
+				.content("{}")).andExpect(status().isBadRequest());
+		mvc.perform(get(INTERNAL_PAYMENTS + "/invalid").header("Authorization", read))
+				.andExpect(status().isBadRequest());
+		verifyNoInteractions(walletPaymentService);
+	}
+
+	@Test
+	void exposesPaymentResultsAndDistinguishesMissingAndConflictingOperations() throws Exception {
+		UUID id = UUID.randomUUID();
+		UUID customer = UUID.randomUUID();
+		UUID merchant = UUID.randomUUID();
+		UUID transaction = UUID.randomUUID();
+		String path = INTERNAL_PAYMENTS + "/" + id;
+		String token = serviceToken(paymentKey, c -> {});
+		String body = """
+				{"paymentId":"%s","customerId":"%s","merchantUserId":"%s","amount":10,"currency":"TRY"}
+				""".formatted(id, customer, merchant);
+		var completed = new PaymentOperation(id, customer, merchant, BigDecimal.TEN, transaction, null);
+		var failed = new PaymentOperation(id, customer, merchant, BigDecimal.TEN, null, PaymentFailure.INSUFFICIENT_FUNDS);
+		when(walletPaymentService.process(id, customer, merchant, BigDecimal.TEN, "TRY"))
+				.thenReturn(completed, failed).thenThrow(new IdempotencyConflictException());
+		when(walletPaymentService.findResult(id)).thenReturn(Optional.empty(), Optional.of(failed));
+		mvc.perform(get(path).header("Authorization", token)).andExpect(status().isNotFound());
+		var post = post(INTERNAL_PAYMENTS).header("Authorization", token).contentType("application/json").content(body);
+		mvc.perform(post).andExpect(status().isOk()).andExpect(jsonPath("$.paymentId").value(id.toString()))
+				.andExpect(jsonPath("$.status").value("COMPLETED"))
+				.andExpect(jsonPath("$.transactionId").value(transaction.toString()))
+				.andExpect(jsonPath("$.failureReason").doesNotExist());
+		mvc.perform(post).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("FAILED"))
+				.andExpect(jsonPath("$.failureReason").value("INSUFFICIENT_FUNDS"))
+				.andExpect(jsonPath("$.transactionId").doesNotExist());
+		mvc.perform(get(path).header("Authorization", token)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("FAILED"));
+		mvc.perform(post).andExpect(status().isConflict());
+	}
+
+	private String serviceToken(RSAKey signingKey, Consumer<JWTClaimsSet.Builder> changes) throws JOSEException {
+		Instant now = Instant.now();
+		return sign(signingKey, claims -> {
+			claims.issuer("payment-service").subject("payment-service").audience("wallet-service")
+					.issueTime(Date.from(now)).expirationTime(Date.from(now.plusSeconds(60)))
+					.claim("role", null).claim("scope", "payments.read payments.write");
+			changes.accept(claims);
+		});
 	}
 
 	@ParameterizedTest

@@ -31,6 +31,9 @@ identity:
     issuer: identity-service
     audience: digital-wallet-api
 
+wallet:
+  payment-service-public-key: ${PAYMENT_SERVICE_JWT_PUBLIC_KEY:}
+
 eureka:
   client:
     enabled: ${EUREKA_ENABLED:false}

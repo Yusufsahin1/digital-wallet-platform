@@ -244,6 +244,13 @@ class ApiGatewayApplicationTests {
 		assertThat(send("POST", "/api/v1/auth/register").statusCode()).isEqualTo(404);
 		assertThat(send("OPTIONS", "/api/v1/auth/register").statusCode()).isEqualTo(404);
 		assertThat(send("POST", "/api/v1/auth/unmapped").statusCode()).isEqualTo(404);
+	}
+
+	@Test
+	void doesNotRouteInternalWalletPayments() throws Exception {
+		var user = sign(signingKey, c -> c.claim("role", "CUSTOMER"));
+		assertThat(send("POST", "/internal/v1/payments", user).statusCode()).isEqualTo(404);
+		assertThat(send("GET", "/internal/v1/payments/" + UUID.randomUUID(), user).statusCode()).isEqualTo(404);
 		assertThat(send("GET", "/api/v1/auth/register/customer").statusCode()).isEqualTo(404);
 	}
 

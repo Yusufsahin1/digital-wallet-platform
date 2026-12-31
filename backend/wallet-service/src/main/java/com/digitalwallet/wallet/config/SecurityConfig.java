@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.servlet.DispatcherType;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -54,7 +55,8 @@ public class SecurityConfig {
 	}
 
 	@Bean
-	SecurityFilterChain walletEndpoints(HttpSecurity http, JwtDecoder decoder) throws Exception {
+	SecurityFilterChain walletEndpoints(HttpSecurity http, @Qualifier("accessTokenDecoder") JwtDecoder decoder)
+			throws Exception {
 		var converter = new JwtAuthenticationConverter();
 		converter.setJwtGrantedAuthoritiesConverter(jwt -> jwt.getClaim("role") instanceof String role
 				? List.of(new SimpleGrantedAuthority("ROLE_" + role)) : List.of());

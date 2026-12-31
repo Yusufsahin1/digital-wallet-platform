@@ -59,7 +59,7 @@ class WalletTransactionServiceIT {
 	@Autowired private WalletService walletService;
 	@Autowired private WalletRepository walletRepository;
 	@Autowired private WalletTransactionService service;
-	@Autowired private WalletPaymentService payments;
+	@Autowired private WalletPaymentService walletPaymentService;
 	@Autowired private TransactionTemplate transaction;
 	@Autowired private EntityManager entityManager;
 	@Autowired private JdbcTemplate jdbc;
@@ -73,11 +73,11 @@ class WalletTransactionServiceIT {
 		walletService.openWallet(owner, WalletType.CUSTOMER);
 		walletService.openWallet(merchant, WalletType.MERCHANT);
 		service.deposit(owner, UUID.randomUUID(), new BigDecimal("50000.00"));
-		var posted = payments.process(key, owner, merchant, new BigDecimal("50000.000"), "TRY");
+		var posted = walletPaymentService.process(key, owner, merchant, new BigDecimal("50000.000"), "TRY");
 		assertThat(posted.getTransactionId()).isNotNull();
 		assertThat(posted.getFailureReason()).isNull();
-		assertThat(payments.findResult(key).orElseThrow().getTransactionId()).isEqualTo(posted.getTransactionId());
-		assertThat(payments.process(key, owner, merchant, new BigDecimal("50000"), "TRY").getTransactionId())
+		assertThat(walletPaymentService.findResult(key).orElseThrow().getTransactionId()).isEqualTo(posted.getTransactionId());
+		assertThat(walletPaymentService.process(key, owner, merchant, new BigDecimal("50000"), "TRY").getTransactionId())
 				.isEqualTo(posted.getTransactionId());
 		assertThat(walletService.current(owner).balance()).isEqualByComparingTo("0.00");
 		assertThat(walletService.current(merchant).balance()).isEqualByComparingTo("50000.00");
@@ -90,27 +90,27 @@ class WalletTransactionServiceIT {
 			assertThat(item.transactionId()).isEqualTo(posted.getTransactionId());
 			assertThat(item.amount()).isEqualByComparingTo("50000.00");
 		});
-		assertThatThrownBy(() -> payments.process(key, owner, merchant, BigDecimal.ONE, "TRY"))
+		assertThatThrownBy(() -> walletPaymentService.process(key, owner, merchant, BigDecimal.ONE, "TRY"))
 				.isInstanceOf(IdempotencyConflictException.class);
-		assertThatThrownBy(() -> payments.process(key, owner, UUID.randomUUID(), new BigDecimal("50000"), "TRY"))
+		assertThatThrownBy(() -> walletPaymentService.process(key, owner, UUID.randomUUID(), new BigDecimal("50000"), "TRY"))
 				.isInstanceOf(IdempotencyConflictException.class);
 	}
 
 	@Test
 	void persistsMissingWalletAndInsufficientFundsEvenAfterFunding() {
 		UUID merchant = UUID.randomUUID();
-		assertThat(payments.findResult(key)).isEmpty();
-		assertThat(payments.process(key, owner, merchant, BigDecimal.ONE, "TRY").getFailureReason())
+		assertThat(walletPaymentService.findResult(key)).isEmpty();
+		assertThat(walletPaymentService.process(key, owner, merchant, BigDecimal.ONE, "TRY").getFailureReason())
 				.isEqualTo(PaymentFailure.WALLET_NOT_FOUND);
 		walletService.openWallet(owner, WalletType.CUSTOMER);
 		walletService.openWallet(merchant, WalletType.MERCHANT);
 		UUID unfunded = UUID.randomUUID();
-		assertThat(payments.process(unfunded, owner, merchant, BigDecimal.ONE, "TRY").getFailureReason())
+		assertThat(walletPaymentService.process(unfunded, owner, merchant, BigDecimal.ONE, "TRY").getFailureReason())
 				.isEqualTo(PaymentFailure.INSUFFICIENT_FUNDS);
 		service.deposit(owner, UUID.randomUUID(), BigDecimal.TEN);
-		assertThat(payments.process(key, owner, merchant, BigDecimal.ONE, "TRY").getFailureReason())
+		assertThat(walletPaymentService.process(key, owner, merchant, BigDecimal.ONE, "TRY").getFailureReason())
 				.isEqualTo(PaymentFailure.WALLET_NOT_FOUND);
-		assertThat(payments.process(unfunded, owner, merchant, BigDecimal.ONE, "TRY").getFailureReason())
+		assertThat(walletPaymentService.process(unfunded, owner, merchant, BigDecimal.ONE, "TRY").getFailureReason())
 				.isEqualTo(PaymentFailure.INSUFFICIENT_FUNDS);
 		assertThat(walletService.current(merchant).balance()).isEqualByComparingTo("0.00");
 	}
@@ -125,7 +125,7 @@ class WalletTransactionServiceIT {
 				requests.add(pool.submit(() -> {
 					barrier.await(10, TimeUnit.SECONDS);
 					try {
-						return payments.process(key, customer, owner, BigDecimal.ONE, "TRY")
+						return walletPaymentService.process(key, customer, owner, BigDecimal.ONE, "TRY")
 								.getFailureReason() == PaymentFailure.WALLET_NOT_FOUND;
 					} catch (IdempotencyConflictException exception) {
 						return false;
@@ -147,7 +147,7 @@ class WalletTransactionServiceIT {
 		try (var pool = newFixedThreadPool(2)) {
 			java.util.concurrent.Callable<UUID> pay = () -> {
 				barrier.await(10, TimeUnit.SECONDS);
-				return payments.process(key, owner, merchant, BigDecimal.ONE, "TRY").getTransactionId();
+				return walletPaymentService.process(key, owner, merchant, BigDecimal.ONE, "TRY").getTransactionId();
 			};
 			var first = pool.submit(pay);
 			var second = pool.submit(pay);
@@ -169,11 +169,11 @@ class WalletTransactionServiceIT {
 		try (var pool = newFixedThreadPool(2)) {
 			var first = pool.submit(() -> {
 				barrier.await(10, TimeUnit.SECONDS);
-				return payments.process(key, owner, merchant, BigDecimal.ONE, "TRY");
+				return walletPaymentService.process(key, owner, merchant, BigDecimal.ONE, "TRY");
 			});
 			var second = pool.submit(() -> {
 				barrier.await(10, TimeUnit.SECONDS);
-				return payments.process(UUID.randomUUID(), owner, another, BigDecimal.ONE, "TRY");
+				return walletPaymentService.process(UUID.randomUUID(), owner, another, BigDecimal.ONE, "TRY");
 			});
 			var results = List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS));
 			assertThat(results).filteredOn(result -> result.getTransactionId() != null).hasSize(1);
@@ -190,17 +190,17 @@ class WalletTransactionServiceIT {
 		UUID recipient = UUID.randomUUID();
 		walletService.openWallet(owner, WalletType.CUSTOMER);
 		walletService.openWallet(recipient, WalletType.CUSTOMER);
-		assertThatThrownBy(() -> payments.process(key, owner, recipient, new BigDecimal("0.011"), "TRY"))
+		assertThatThrownBy(() -> walletPaymentService.process(key, owner, recipient, new BigDecimal("0.011"), "TRY"))
 				.isInstanceOf(InvalidAmountException.class);
-		assertThatThrownBy(() -> payments.process(key, owner, recipient, BigDecimal.ONE, "USD"))
+		assertThatThrownBy(() -> walletPaymentService.process(key, owner, recipient, BigDecimal.ONE, "USD"))
 				.isInstanceOf(IllegalArgumentException.class);
-		assertThat(payments.findResult(key)).isEmpty();
-		assertThat(payments.process(key, owner, recipient, BigDecimal.ONE, "TRY").getFailureReason())
+		assertThat(walletPaymentService.findResult(key)).isEmpty();
+		assertThat(walletPaymentService.process(key, owner, recipient, BigDecimal.ONE, "TRY").getFailureReason())
 				.isEqualTo(PaymentFailure.INVALID_WALLET_TYPE);
 		UUID merchant = UUID.randomUUID();
 		walletService.openWallet(merchant, WalletType.MERCHANT);
 		jdbc.update("UPDATE wallets SET status = 'FROZEN' WHERE user_id = ?", merchant);
-		assertThat(payments.process(UUID.randomUUID(), owner, merchant, BigDecimal.ONE, "TRY").getFailureReason())
+		assertThat(walletPaymentService.process(UUID.randomUUID(), owner, merchant, BigDecimal.ONE, "TRY").getFailureReason())
 				.isEqualTo(PaymentFailure.INACTIVE_WALLET);
 		assertThat(service.history(owner, 0, 5).items()).isEmpty();
 	}
@@ -212,11 +212,11 @@ class WalletTransactionServiceIT {
 		walletService.openWallet(merchant, WalletType.MERCHANT);
 		service.deposit(owner, UUID.randomUUID(), BigDecimal.TEN);
 		transaction.executeWithoutResult(status -> {
-			assertThat(payments.process(key, owner, merchant, BigDecimal.ONE, "TRY").getTransactionId()).isNotNull();
+			assertThat(walletPaymentService.process(key, owner, merchant, BigDecimal.ONE, "TRY").getTransactionId()).isNotNull();
 			entityManager.flush();
 			status.setRollbackOnly();
 		});
-		assertThat(payments.findResult(key)).isEmpty();
+		assertThat(walletPaymentService.findResult(key)).isEmpty();
 		assertThat(service.history(merchant, 0, 5).items()).isEmpty();
 		assertThat(walletService.current(merchant).balance()).isEqualByComparingTo("0.00");
 		assertThat(walletService.current(owner).balance()).isEqualByComparingTo("10.00");

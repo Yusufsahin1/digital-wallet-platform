@@ -23,14 +23,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class WalletPaymentService {
 
-	private final PaymentOperationRepository operations;
-	private final WalletRepository wallets;
-	private final LedgerService ledger;
+	private final PaymentOperationRepository paymentOperationRepository;
+	private final WalletRepository walletRepository;
+	private final LedgerService ledgerService;
 
-	public WalletPaymentService(PaymentOperationRepository operations, WalletRepository wallets, LedgerService ledger) {
-		this.operations = operations;
-		this.wallets = wallets;
-		this.ledger = ledger;
+	public WalletPaymentService(PaymentOperationRepository paymentOperationRepository,
+			WalletRepository walletRepository, LedgerService ledgerService) {
+		this.paymentOperationRepository = paymentOperationRepository;
+		this.walletRepository = walletRepository;
+		this.ledgerService = ledgerService;
 	}
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)
@@ -44,8 +45,8 @@ public class WalletPaymentService {
 		}
 		BigDecimal value = Wallet.paymentAmount(amount);
 
-		operations.lockPayment(paymentId);
-		var previous = operations.findById(paymentId);
+		paymentOperationRepository.lockPayment(paymentId);
+		var previous = paymentOperationRepository.findById(paymentId);
 		if (previous.isPresent()) {
 			var operation = previous.get();
 			if (!operation.matches(customerId, merchantUserId, value)) {
@@ -54,17 +55,20 @@ public class WalletPaymentService {
 			return operation;
 		}
 
-		var locked = wallets.findPaymentWalletsForUpdate(customerId, merchantUserId);
+		var locked = walletRepository.findPaymentWalletsForUpdate(customerId, merchantUserId);
 		Wallet customer = locked.stream().filter(wallet -> wallet.getUserId().equals(customerId)).findFirst().orElse(null);
 		Wallet merchant = locked.stream().filter(wallet -> wallet.getUserId().equals(merchantUserId)).findFirst().orElse(null);
 		PaymentFailure failure = moveFunds(customer, merchant, value);
-		UUID transactionId = failure == null ? ledger.recordPayment(customer.getId(), merchant.getId(), value) : null;
-		return operations.save(new PaymentOperation(paymentId, customerId, merchantUserId, value, transactionId, failure));
+		UUID transactionId = failure == null
+				? ledgerService.recordPayment(customer.getId(), merchant.getId(), value)
+				: null;
+		return paymentOperationRepository.save(new PaymentOperation(
+				paymentId, customerId, merchantUserId, value, transactionId, failure));
 	}
 
 	@Transactional(readOnly = true)
 	public Optional<PaymentOperation> findResult(UUID paymentId) {
-		return operations.findById(paymentId);
+		return paymentOperationRepository.findById(paymentId);
 	}
 
 	private PaymentFailure moveFunds(Wallet customer, Wallet merchant, BigDecimal value) {

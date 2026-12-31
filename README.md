@@ -141,7 +141,16 @@ The response includes `page` (default 0), `size` (default 20) and `hasNext`. Inc
 
 Wallet can post a TRY 0.01 to 50,000.00 payment from an active customer wallet to an active merchant wallet. The two balance updates, the signed ledger entries and the payment result are committed together. Wallet stores successful postings and definitive business rejections by payment ID. A repeated request with the same data returns the stored result. A change to the customer, merchant or amount conflicts.
 
-Payment posting is currently exercised through Wallet service tests. The authenticated internal HTTP endpoints are planned for 6.4.2.
+Wallet exposes the following routes directly to Payment Service on the internal network.
+
+| Request | Required service scope | Result |
+| --- | --- | --- |
+| `POST /internal/v1/payments` | `payments.write` | Posts or replays the result for `paymentId`. Send `customerId`, `merchantUserId`, `amount` and `currency` alongside it. |
+| `GET /internal/v1/payments/{paymentId}` | `payments.read` | Returns the stored result or 404 when there is no stored outcome. |
+
+Both routes return 200 for a stored outcome. A `COMPLETED` outcome includes `transactionId`. A `FAILED` outcome includes `failureReason`. Invalid requests return 400 and valid requests that reuse an ID with different data return 409. A 404 from lookup leaves the outcome unknown to the caller.
+
+Set `PAYMENT_SERVICE_JWT_PUBLIC_KEY` to the base64-encoded X.509 SubjectPublicKeyInfo RSA public key for Payment. Empty configuration rejects all internal bearer tokens. Wallet requires an RS256 service token with issuer and subject `payment-service`, audience `wallet-service` and a lifetime of at most 60 seconds. The gateway has no routes for these endpoints. Payment token issuance and the HTTP client are planned for 6.4.3.
 
 ### Wallet tests
 
