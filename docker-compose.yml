@@ -71,6 +71,8 @@ services:
       EUREKA_ENABLED: "true"
       EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
       EUREKA_INSTANCE_HOSTNAME: payment-service
+      # Gateway may cache Docker DNS beyond a container IP change.
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
       PAYMENT_SERVICE_JWT_PRIVATE_KEY: ${PAYMENT_SERVICE_JWT_PRIVATE_KEY:-}
       WALLET_CONNECT_TIMEOUT: ${WALLET_CONNECT_TIMEOUT:-2s}
       WALLET_READ_TIMEOUT: ${WALLET_READ_TIMEOUT:-5s}

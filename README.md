@@ -318,7 +318,9 @@ A timeout leaves the operation pending until its outcome is known. Refund transi
 
 ### Automatic reconciliation
 
-Payment checks pending payments and refund attempts in the background. It queries Wallet first and only resubmits the original request with the same IDs after a lookup returns 404. A timeout or 5xx leaves the operation pending. Replaying a public request only reads the current state.
+Payment checks pending payments and refund attempts in the background. It queries Wallet first and only resubmits the original request with the same IDs after a lookup returns 404. A timeout, a Wallet 5xx or an empty Wallet instance list leaves the operation pending. Replaying a public request only reads the current state.
+
+In Compose, Payment registers its current container IP with Eureka. This lets Gateway follow address changes after a restart without relying on a cached Docker hostname. The service ID remains `payment-service`.
 
 | Optional environment variable | Default | Meaning |
 | --- | --- | --- |
@@ -327,6 +329,18 @@ Payment checks pending payments and refund attempts in the background. It querie
 | `RECONCILIATION_BATCH_SIZE` | `50` | Maximum records per type per run, up to 50 payments and 50 refunds by default |
 
 Before calling Wallet, Payment reserves the next check in PostgreSQL. If the operation remains pending, the delay increases from 1 to 2, 4, 8 and then 15 minutes. It stays at 15 minutes across further attempts. Restarts preserve this schedule. Only pending rows are eligible. Retry count alone never causes a rejection.
+
+### Verify payment and refund recovery
+
+Run this check from the repository root with Windows PowerShell 5.1, Node.js and Docker Compose 2.24.4 or newer.
+
+```powershell
+.\scripts\verify-payment-recovery.ps1
+```
+
+The script builds an isolated Compose project with temporary credentials, service keys and a random loopback gateway port. It registers two users, approves a merchant and deposits TRY 10 through the gateway. For both payment and refund, the script stops Wallet, expects HTTP 202 and restarts Payment with Wallet. It waits for automatic reconciliation before replaying the original key. It checks the operation and transaction IDs, both balances and the paired ledger entries using read-only queries.
+
+Allow several minutes for builds and recovery. The test uses a 3-second scheduling delay and a 45-second minimum age. It prints `Payment and refund recovery passed.` on success and removes its test containers and volumes on exit. The project name appears at startup for troubleshooting.
 
 ### Payment Service checks
 

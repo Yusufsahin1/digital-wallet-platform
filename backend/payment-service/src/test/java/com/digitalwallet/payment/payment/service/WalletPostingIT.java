@@ -37,6 +37,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cloud.client.discovery.simple.SimpleDiscoveryProperties;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -52,6 +53,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest(properties = {
 		"spring.datasource.url=${PAYMENT_TEST_DB_URL}",
 		"spring.datasource.password=${PAYMENT_TEST_DB_PASSWORD}",
+		"spring.cloud.loadbalancer.cache.enabled=false",
 		"payment.wallet.read-timeout=750ms"
 })
 class WalletPostingIT {
@@ -72,6 +74,7 @@ class WalletPostingIT {
 	private static ExecutorService walletExecutor;
 
 	@Autowired private WalletPostingService walletPostingService;
+	@Autowired private SimpleDiscoveryProperties simpleDiscoveryProperties;
 	@Autowired private RefundService refundService;
 	@Autowired private RefundRepository refundRepository;
 	@Autowired private WalletPaymentClient walletPaymentClient;
@@ -175,6 +178,23 @@ class WalletPostingIT {
 
 	private Payment current() {
 		return paymentRepository.findById(paymentId).orElseThrow();
+	}
+
+	@Test
+	void missingWalletInstanceLeavesPaymentAndRefundPending() {
+		var instances = simpleDiscoveryProperties.getInstances();
+		var wallet = instances.remove("wallet-service");
+		try {
+			assertThat(walletPostingService.post(paymentId)).isEqualTo(PaymentStatus.PENDING);
+			assertThat(current().getStatus()).isEqualTo(PaymentStatus.PENDING);
+			completeOriginalPayment();
+			var refund = refundService.submit(paymentId, merchantUser, UUID.randomUUID());
+			assertThat(refund.status()).isEqualTo(RefundStatus.PENDING);
+			assertThat(current().getStatus()).isEqualTo(PaymentStatus.REFUND_PENDING);
+			assertThat(CALLS.get()).isZero();
+		} finally {
+			instances.put("wallet-service", wallet);
+		}
 	}
 
 	@Test

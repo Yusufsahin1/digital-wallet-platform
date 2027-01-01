@@ -44,7 +44,15 @@ public class WalletClientConfig {
 							? "refunds" : "payments";
 					String scope = resource + (HttpMethod.POST.equals(request.getMethod()) ? ".write" : ".read");
 					request.getHeaders().setBearerAuth(paymentServiceTokenIssuer.issue(scope));
-					return execution.execute(request, body);
+					try {
+						return execution.execute(request, body);
+					} catch (IllegalStateException exception) {
+						// BlockingLoadBalancerClient has no dedicated exception for an empty registry.
+						if ("No instances available for wallet-service".equals(exception.getMessage())) {
+							throw new IOException("Wallet service is unavailable", exception);
+						}
+						throw exception;
+					}
 				});
 	}
 
