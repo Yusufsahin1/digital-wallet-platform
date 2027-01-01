@@ -36,6 +36,7 @@ import org.springframework.security.web.SecurityFilterChain;
 public class WalletPaymentSecurityConfig {
 
 	private static final String PAYMENTS = "/internal/v1/payments";
+	private static final String REFUNDS = "/internal/v1/refunds";
 	private static final String PAYMENT_SERVICE = "payment-service";
 	private static final Duration MAX_TOKEN_LIFETIME = Duration.ofSeconds(60);
 
@@ -49,12 +50,13 @@ public class WalletPaymentSecurityConfig {
 		var converter = new JwtAuthenticationConverter();
 		converter.setJwtGrantedAuthoritiesConverter(authorities);
 
-		return http.securityMatcher(PAYMENTS, PAYMENTS + "/**")
+		return http.securityMatcher(PAYMENTS, PAYMENTS + "/**", REFUNDS)
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.csrf(AbstractHttpConfigurer::disable)
 				.logout(AbstractHttpConfigurer::disable)
 				.authorizeHttpRequests(auth -> auth
 						.requestMatchers(HttpMethod.POST, PAYMENTS).hasAuthority("SCOPE_payments.write")
+						.requestMatchers(HttpMethod.POST, REFUNDS).hasAuthority("SCOPE_refunds.write")
 						.requestMatchers(HttpMethod.GET, PAYMENTS + "/{paymentId}").hasAuthority("SCOPE_payments.read")
 						.anyRequest().denyAll())
 				.oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt

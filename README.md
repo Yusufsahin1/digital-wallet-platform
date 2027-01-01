@@ -179,7 +179,9 @@ Payment resolves `wallet-service` through Eureka and Spring Cloud LoadBalancer. 
 
 Wallet can reverse a successful payment in full using the original customer, merchant and amount. It records a separate `REFUND` ledger transaction and commits it with both balance updates and the refund outcome. Only one refund can succeed per payment. Replaying a refund ID returns its original outcome, including a definitive rejection. An attempt that would exceed the customer balance limit of TRY 250,000.00 leaves both balances unchanged. After a definitive rejection, a different refund ID starts a fresh attempt.
 
-This operation is exercised by Wallet integration tests. Authenticated refund calls and the merchant API are planned for later steps in 6.6.
+Payment calls `POST /internal/v1/refunds` with `paymentId` and `refundId`. Wallet requires the `refunds.write` service scope and reads the original amount from its payment record. A definitive outcome returns HTTP 200 with `COMPLETED` or `FAILED`.
+
+Payment commits a pending refund attempt and marks the payment `REFUND_PENDING` before the Wallet call. It then applies both final states in a separate transaction. A timeout preserves both pending states. A definitive rejection returns the payment to `COMPLETED` so the merchant can retry with a new key. The merchant-facing refund API is planned for 6.6.3.
 
 ### Wallet tests
 

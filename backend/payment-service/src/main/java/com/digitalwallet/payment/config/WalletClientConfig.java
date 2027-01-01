@@ -6,6 +6,7 @@ import java.time.Duration;
 
 import com.digitalwallet.payment.payment.client.WalletPaymentClient;
 import com.digitalwallet.payment.payment.service.PaymentServiceTokenIssuer;
+import com.digitalwallet.payment.refund.client.WalletRefundClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.context.annotation.Bean;
@@ -39,6 +40,9 @@ public class WalletClientConfig {
 		return RestClient.builder().requestFactory(requestFactory).baseUrl("http://wallet-service")
 				.requestInterceptor((request, body, execution) -> {
 					String scope = HttpMethod.POST.equals(request.getMethod()) ? "payments.write" : "payments.read";
+					if ("/internal/v1/refunds".equals(request.getURI().getPath())) {
+						scope = "refunds.write";
+					}
 					request.getHeaders().setBearerAuth(paymentServiceTokenIssuer.issue(scope));
 					return execution.execute(request, body);
 				});
@@ -48,5 +52,11 @@ public class WalletClientConfig {
 	WalletPaymentClient walletPaymentClient(@LoadBalanced RestClient.Builder walletRestClientBuilder) {
 		var adapter = RestClientAdapter.create(walletRestClientBuilder.build());
 		return HttpServiceProxyFactory.builderFor(adapter).build().createClient(WalletPaymentClient.class);
+	}
+
+	@Bean
+	WalletRefundClient walletRefundClient(@LoadBalanced RestClient.Builder walletRestClientBuilder) {
+		var adapter = RestClientAdapter.create(walletRestClientBuilder.build());
+		return HttpServiceProxyFactory.builderFor(adapter).build().createClient(WalletRefundClient.class);
 	}
 }

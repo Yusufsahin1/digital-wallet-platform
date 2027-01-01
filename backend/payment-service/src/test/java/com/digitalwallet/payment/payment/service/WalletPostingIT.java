@@ -6,9 +6,12 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -16,6 +19,9 @@ import com.digitalwallet.payment.payment.client.WalletPaymentClient;
 import com.digitalwallet.payment.payment.entity.Payment;
 import com.digitalwallet.payment.payment.enums.PaymentStatus;
 import com.digitalwallet.payment.payment.repository.PaymentRepository;
+import com.digitalwallet.payment.refund.enums.RefundStatus;
+import com.digitalwallet.payment.refund.repository.RefundRepository;
+import com.digitalwallet.payment.refund.service.RefundService;
 import com.nimbusds.jose.crypto.RSASSAVerifier;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
@@ -33,6 +39,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -59,6 +66,8 @@ class WalletPostingIT {
 	private static ExecutorService walletExecutor;
 
 	@Autowired private WalletPostingService walletPostingService;
+	@Autowired private RefundService refundService;
+	@Autowired private RefundRepository refundRepository;
 	@Autowired private WalletPaymentClient walletPaymentClient;
 	@Autowired private PaymentRepository paymentRepository;
 	@Autowired private TransactionTemplate transactionTemplate;
@@ -79,7 +88,7 @@ class WalletPostingIT {
 		walletServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
 		walletExecutor = Executors.newVirtualThreadPerTaskExecutor();
 		walletServer.setExecutor(walletExecutor);
-		walletServer.createContext("/internal/v1/payments", exchange -> {
+		walletServer.createContext("/internal/v1/", exchange -> {
 			Reply reply = REPLY.get();
 			try (exchange) {
 				String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
@@ -93,7 +102,12 @@ class WalletPostingIT {
 						return;
 					}
 				}
-				var json = reply.body().getBytes(StandardCharsets.UTF_8);
+				String response = reply.body();
+				if (response.contains("__REFUND_ID__")) {
+					String refundId = new ObjectMapper().readTree(body).path("refundId").asText();
+					response = response.replace("__REFUND_ID__", refundId);
+				}
+				var json = response.getBytes(StandardCharsets.UTF_8);
 				exchange.getResponseHeaders().set("Content-Type", "application/json");
 				exchange.sendResponseHeaders(reply.status(), json.length);
 				exchange.getResponseBody().write(json);
@@ -130,6 +144,7 @@ class WalletPostingIT {
 
 	@AfterEach
 	void cleanRecords() {
+		jdbc.update("delete from refunds where payment_id=?", paymentId);
 		jdbc.update("delete from payments where id=?", paymentId);
 		jdbc.update("delete from merchants where id=?", merchant);
 		jdbc.update("delete from merchant_applications where id=?", application);
@@ -137,6 +152,104 @@ class WalletPostingIT {
 
 	private Payment current() {
 		return paymentRepository.findById(paymentId).orElseThrow();
+	}
+
+	@Test
+	void refundUsesRefundScopeAndSettlesBothRecords() throws Exception {
+		completeOriginalPayment();
+		UUID refundTransactionId = UUID.randomUUID();
+		REPLY.set(refundReply(refundTransactionId, false));
+		UUID requestKey = UUID.randomUUID();
+		var refund = refundService.submit(paymentId, merchantUser, requestKey);
+		assertThat(refund.created()).isTrue();
+		assertThat(refund.status()).isEqualTo(RefundStatus.COMPLETED);
+		assertThat(refund.amount()).isEqualByComparingTo("10.00");
+		assertThat(current().getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+		assertThat(current().getWalletTransactionId()).isEqualTo(walletTransaction);
+		assertThat(refundRepository.findById(refund.id()).orElseThrow().getWalletTransactionId())
+				.isEqualTo(refundTransactionId);
+		assertThat(REQUEST.get().path()).isEqualTo("/internal/v1/refunds");
+		var body = objectMapper.readTree(REQUEST.get().body());
+		assertThat(body.path("paymentId").asText()).isEqualTo(paymentId.toString());
+		assertThat(body.path("refundId").asText()).isEqualTo(refund.id().toString());
+		assertThat(body.has("amount")).isFalse();
+		assertToken("refunds.write");
+		var replay = refundService.submit(paymentId, merchantUser, requestKey);
+		assertThat(replay.id()).isEqualTo(refund.id());
+		assertThat(replay.created()).isFalse();
+		assertThat(CALLS.get()).isOne();
+	}
+
+	@Test
+	void refundRequiresOwnerAndDefinitiveRejectionAllowsNewAttempt() {
+		completeOriginalPayment();
+		assertThatThrownBy(() -> refundService.submit(paymentId, UUID.randomUUID(), UUID.randomUUID()))
+				.isInstanceOfSatisfying(ResponseStatusException.class, error -> assertThat(error.getStatusCode().value()).isEqualTo(404));
+		assertThat(CALLS.get()).isZero();
+		REPLY.set(new Reply(200, """
+				{"refundId":"__REFUND_ID__","status":"FAILED","failureReason":"BALANCE_LIMIT_EXCEEDED"}
+				""", false));
+		UUID requestKey = UUID.randomUUID();
+		var failed = refundService.submit(paymentId, merchantUser, requestKey);
+		assertThat(failed.status()).isEqualTo(RefundStatus.FAILED);
+		assertThat(failed.failureReason()).isEqualTo("BALANCE_LIMIT_EXCEEDED");
+		assertThat(current().getStatus()).isEqualTo(PaymentStatus.COMPLETED);
+
+		REPLY.set(refundReply(UUID.randomUUID(), false));
+		assertThat(refundService.submit(paymentId, merchantUser, requestKey).status()).isEqualTo(RefundStatus.FAILED);
+		assertThat(refundService.submit(paymentId, merchantUser, UUID.randomUUID()).status())
+				.isEqualTo(RefundStatus.COMPLETED);
+		assertThat(CALLS.get()).isEqualTo(2);
+	}
+
+	@Test
+	void refundTimeoutLeavesBothRecordsPendingWithoutSendingAnotherRequest() {
+		completeOriginalPayment();
+		REPLY.set(refundReply(UUID.randomUUID(), true));
+		UUID requestKey = UUID.randomUUID();
+		var pending = refundService.submit(paymentId, merchantUser, requestKey);
+		assertThat(pending.status()).isEqualTo(RefundStatus.PENDING);
+		assertThat(current().getStatus()).isEqualTo(PaymentStatus.REFUND_PENDING);
+		assertThat(refundRepository.findById(pending.id()).orElseThrow().getStatus()).isEqualTo(RefundStatus.PENDING);
+		assertThat(refundService.submit(paymentId, merchantUser, requestKey).id()).isEqualTo(pending.id());
+		assertThatThrownBy(() -> refundService.submit(paymentId, merchantUser, UUID.randomUUID()))
+				.isInstanceOfSatisfying(ResponseStatusException.class, error -> assertThat(error.getStatusCode().value()).isEqualTo(409));
+		assertThat(CALLS.get()).isOne();
+	}
+
+	@Test
+	void competingRefundAttemptsSendOnlyOneWalletRequest() throws Exception {
+		completeOriginalPayment();
+		REPLY.set(refundReply(UUID.randomUUID(), false));
+		var start = new CyclicBarrier(2);
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			java.util.concurrent.Callable<Boolean> submit = () -> {
+				start.await(10, TimeUnit.SECONDS);
+				try {
+					return refundService.submit(paymentId, merchantUser, UUID.randomUUID()).created();
+				} catch (ResponseStatusException exception) {
+					assertThat(exception.getStatusCode().value()).isEqualTo(409);
+					return false;
+				}
+			};
+			var first = executor.submit(submit);
+			var second = executor.submit(submit);
+			assertThat(List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS)))
+					.containsExactlyInAnyOrder(true, false);
+		}
+		assertThat(current().getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+		assertThat(CALLS.get()).isOne();
+	}
+
+	private void completeOriginalPayment() {
+		transactionTemplate.executeWithoutResult(transaction -> paymentRepository.findForSettlement(paymentId)
+				.orElseThrow().complete(walletTransaction));
+	}
+
+	private static Reply refundReply(UUID transactionId, boolean delay) {
+		return new Reply(200, """
+				{"refundId":"__REFUND_ID__","status":"COMPLETED","transactionId":"%s"}
+				""".formatted(transactionId), delay);
 	}
 
 	@Test

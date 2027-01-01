@@ -15,6 +15,7 @@ import java.util.function.Consumer;
 import com.digitalwallet.wallet.dto.WalletTransactionHistory;
 import com.digitalwallet.wallet.dto.WalletTransactionResult;
 import com.digitalwallet.wallet.entity.PaymentOperation;
+import com.digitalwallet.wallet.entity.RefundOperation;
 import com.digitalwallet.wallet.enums.PaymentFailure;
 import com.digitalwallet.wallet.enums.WalletType;
 import com.digitalwallet.wallet.exception.IdempotencyConflictException;
@@ -199,6 +200,37 @@ class WalletSecurityTests {
 					.claim("role", null).claim("scope", "payments.read payments.write");
 			changes.accept(claims);
 		});
+	}
+
+	@Test
+	void internalRefundRequiresRefundScope() throws Exception {
+		String path = "/internal/v1/refunds";
+		UUID refundId = UUID.randomUUID();
+		UUID paymentId = UUID.randomUUID();
+		UUID transactionId = UUID.randomUUID();
+		String body = """
+				{"refundId":"%s","paymentId":"%s"}
+				""".formatted(refundId, paymentId);
+		mvc.perform(post(path).contentType("application/json").content(body)).andExpect(status().isUnauthorized());
+		mvc.perform(post(path).header("Authorization", serviceToken(paymentKey, c -> c.claim("scope", "payments.write")))
+				.contentType("application/json").content(body)).andExpect(status().isForbidden());
+		String refundToken = serviceToken(paymentKey, c -> c.claim("scope", "refunds.write"));
+		mvc.perform(post(INTERNAL_PAYMENTS).header("Authorization", refundToken))
+				.andExpect(status().isForbidden());
+		mvc.perform(post(path).header("Authorization", refundToken).contentType("application/json")
+				.content("{}")).andExpect(status().isBadRequest());
+		verifyNoInteractions(walletRefundService);
+
+		when(walletRefundService.process(refundId, paymentId))
+				.thenReturn(new RefundOperation(refundId, paymentId, transactionId, null))
+				.thenReturn(new RefundOperation(refundId, paymentId, null, PaymentFailure.INSUFFICIENT_FUNDS));
+		var request = post(path).header("Authorization", refundToken).contentType("application/json").content(body);
+		mvc.perform(request).andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("COMPLETED"))
+				.andExpect(jsonPath("$.transactionId").value(transactionId.toString()));
+		mvc.perform(request).andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("FAILED"))
+				.andExpect(jsonPath("$.failureReason").value("INSUFFICIENT_FUNDS"));
 	}
 
 	@ParameterizedTest
