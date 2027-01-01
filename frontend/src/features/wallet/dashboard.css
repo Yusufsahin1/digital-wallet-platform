@@ -123,6 +123,10 @@
   .balance-card { padding: 16px 22px; min-height: 220px; }
   .account-content { padding-top: 36px; }
 }
+@media (max-width: 540px) {
+  .account-layout header:has(.merchant-nav) { flex-wrap: wrap; padding-block: 8px 16px; }
+  .merchant-nav { order: 1; width: 100%; justify-content: space-between; }
+}
 @media (max-width: 400px) {
   .wallet-history li { gap: 8px; font-size: 14px; }
   .wallet-history li svg { padding: 6px; }

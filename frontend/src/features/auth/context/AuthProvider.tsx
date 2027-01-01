@@ -1,10 +1,21 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { AuthError, login, logout, refreshSession } from '../services/authApi'
+import { AuthError, getProfile, login, logout, refreshSession } from '../services/authApi'
 import type { Credentials, LoginResponse } from '../types/auth'
 import { AuthContext, type AuthState } from './AuthContext'
 
-function authenticated({ accessToken, expiresIn }: LoginResponse): AuthState {
-  return { status: 'authenticated', accessToken, expiresAt: Date.now() + expiresIn * 1000 }
+async function loadAccount(accessToken: string, expiresAt: number): Promise<AuthState> {
+  try {
+    const profile = await getProfile(accessToken)
+    return { status: 'authenticated', accessToken, expiresAt, profile }
+  } catch (error) {
+    if (error instanceof AuthError && error.status === 401) return { status: 'guest', reason: 'expired' }
+    const profile = error instanceof AuthError && error.status === 403 ? 'forbidden' : 'profileFailed'
+    return { status: 'authenticated', accessToken, expiresAt, profile }
+  }
+}
+
+function authenticated({ accessToken, expiresIn }: LoginResponse) {
+  return loadAccount(accessToken, Date.now() + expiresIn * 1000)
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -37,7 +48,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   async function signIn(credentials: Credentials) {
-    setSession(authenticated(await login(credentials)))
+    const response = await login(credentials)
+    const next = await authenticated(response)
+    setSession(current => current === session ? next : current)
+  }
+
+  async function retryProfile() {
+    if (session.status !== 'authenticated') return
+    const next = await loadAccount(session.accessToken, session.expiresAt)
+    setSession(current => current === session ? next : current)
   }
 
   useEffect(() => {
@@ -47,7 +66,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async function renew() {
       try {
         const response = await refreshSession()
-        const next = authenticated(response)
+        if (!active) return
+        const next = await authenticated(response)
         if (active) setSession(current => current === session ? next : current)
       } catch (error) {
         if (!active) return
@@ -72,5 +92,5 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [session])
 
-  return <AuthContext.Provider value={{ session, signIn, signOut, expireSession }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ session, signIn, signOut, retryProfile, expireSession }}>{children}</AuthContext.Provider>
 }

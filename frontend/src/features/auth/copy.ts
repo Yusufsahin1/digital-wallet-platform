@@ -2,6 +2,9 @@ export const copy = {
   en: {
     language: 'Language', light: 'Switch to light mode', dark: 'Switch to dark mode',
     login: 'Welcome back', register: 'Create an account',
+    accountType: 'Account type', customer: 'Personal', merchant: 'Business', business: 'Business',
+    businessAccount: 'Business account',
+    businessIntro: 'You can open a wallet and deposit or withdraw funds before approval. To receive payments, you need an approved business application and a merchant code.',
     loginIntro: 'Sign in to your digital wallet.', registerIntro: 'Enter your details to create your account.',
     email: 'Email address', password: 'Password', confirm: 'Confirm password',
     emailHint: 'you@example.com', passwordHint: 'Enter your password',
@@ -31,6 +34,9 @@ export const copy = {
   tr: {
     language: 'Dil', light: 'Açık temaya geç', dark: 'Koyu temaya geç',
     login: 'Tekrar hoş geldin', register: 'Hesap oluştur',
+    accountType: 'Hesap türü', customer: 'Bireysel', merchant: 'İşletme', business: 'İşletmem',
+    businessAccount: 'İşletme hesabı',
+    businessIntro: 'Onay beklerken cüzdan açabilir, para yatırabilir ve çekebilirsin. Ödeme almak için işletme başvurunun onaylanması ve işyeri kodunun oluşturulması gerekir.',
     loginIntro: 'Dijital cüzdanına giriş yap.', registerIntro: 'Hesabını oluşturmak için bilgilerini gir.',
     email: 'E-posta adresi', password: 'Parola', confirm: 'Parolayı doğrula',
     emailHint: 'ornek@eposta.com', passwordHint: 'Parolanı gir',

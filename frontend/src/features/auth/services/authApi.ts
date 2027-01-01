@@ -1,4 +1,4 @@
-import type { Credentials, LoginResponse, RegistrationResponse, UserProfile } from '../types/auth'
+import type { AccountType, Credentials, LoginResponse, RegistrationResponse, UserProfile } from '../types/auth'
 
 export class AuthError extends Error {
   constructor(readonly status: number, readonly fields: string[] = []) {
@@ -6,7 +6,7 @@ export class AuthError extends Error {
   }
 }
 
-async function post(action: 'login' | 'register/customer' | 'refresh' | 'logout', credentials?: Credentials) {
+async function post(action: 'login' | `register/${AccountType}` | 'refresh' | 'logout', credentials?: Credentials) {
   const response = await fetch(`/api/v1/auth/${action}`, {
     method: 'POST',
     credentials: 'same-origin',
@@ -26,9 +26,9 @@ async function post(action: 'login' | 'register/customer' | 'refresh' | 'logout'
   return response.json()
 }
 
-export async function register(credentials: Credentials): Promise<RegistrationResponse> {
-  const user = await post('register/customer', credentials)
-  if (!user?.id || !user.email) throw new Error('Invalid registration response')
+export async function register(type: AccountType, credentials: Credentials): Promise<RegistrationResponse> {
+  const user = await post(`register/${type}`, credentials)
+  if (!user?.id || !user.email || user.role !== type.toUpperCase()) throw new Error('Invalid registration response')
   return user
 }
 
@@ -52,10 +52,10 @@ export async function logout(): Promise<void> {
   await withSessionLock(() => post('logout'))
 }
 
-export async function getProfile(accessToken: string, signal: AbortSignal): Promise<UserProfile> {
+export async function getProfile(accessToken: string): Promise<UserProfile> {
   const response = await fetch('/api/v1/users/me', {
     headers: { Authorization: `Bearer ${accessToken}` },
-    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+    signal: AbortSignal.timeout(15000),
     cache: 'no-store',
   })
   if (!response.ok) throw new AuthError(response.status)

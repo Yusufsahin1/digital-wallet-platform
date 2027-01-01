@@ -1,4 +1,5 @@
 const paths = {
+  business: 'M4 10v11h16V10M9 21v-7h6v7M4 3h16l2 5a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0Z',
   transfer: 'M5 19 19 5M6 5h13v13',
   received: 'M19 5 5 19M5 6v13h13',
   deposit: 'M12 3v13m-5-5 5 5 5-5M4 16v4h16v-4',

@@ -4,6 +4,7 @@ import { Icon } from '../../../components/Icon'
 import type { Labels } from '../copy'
 import { AuthError, register } from '../services/authApi'
 import { useAuth } from '../hooks/useAuth'
+import type { AccountType } from '../types/auth'
 
 type AuthFormProps = {
   mode: 'login' | 'register'
@@ -14,6 +15,7 @@ type FieldErrors = Partial<Record<'email' | 'password' | 'confirm', keyof Labels
 
 export function AuthForm({ mode, text }: AuthFormProps) {
   const registering = mode === 'register'
+  const [accountType, setAccountType] = useState<AccountType>('customer')
   const { session, signIn } = useAuth()
   const [visible, setVisible] = useState(false)
   const [errors, setErrors] = useState<FieldErrors>({})
@@ -56,7 +58,7 @@ export function AuthForm({ mode, text }: AuthFormProps) {
         await signIn({ email, password })
         return
       }
-      await register({ email, password })
+      await register(accountType, { email, password })
       form.reset()
       setVisible(false)
       setMessage('registered')
@@ -86,7 +88,7 @@ export function AuthForm({ mode, text }: AuthFormProps) {
       <form method="post" noValidate onSubmit={handleSubmit} className="grid gap-4 md:gap-5"
         onInput={event => {
           setMessage(undefined)
-          if (event.target instanceof HTMLInputElement) {
+          if (event.target instanceof HTMLInputElement && event.target.type !== 'radio') {
             const name = event.target.name
             setErrors(previous => ({
               ...previous,
@@ -95,6 +97,21 @@ export function AuthForm({ mode, text }: AuthFormProps) {
             }))
           }
         }}>
+        {registering && (
+          <fieldset disabled={pending}>
+            <legend className="sr-only">{text.accountType}</legend>
+            <div className="account-types">
+              {(['customer', 'merchant'] as const).map(type => (
+                <label key={type}>
+                  <input type="radio" name="accountType" value={type} checked={accountType === type}
+                    onChange={() => setAccountType(type)} />
+                  <Icon name={type === 'customer' ? 'profile' : 'business'} />
+                  {text[type]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
         <div>
           <label htmlFor="email">{text.email}</label>
           <input id="email" name="email" type="email" autoComplete="email" required readOnly={pending}

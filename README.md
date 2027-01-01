@@ -14,7 +14,9 @@ npm ci
 npm run dev
 ```
 
-Start the Docker Compose stack below before opening the app. Open [Create account](http://127.0.0.1:5173/register), register a test account, then [sign in](http://127.0.0.1:5173/login). The protected [profile](http://127.0.0.1:5173/profile) loads the email, role, account status and user ID from `GET /api/v1/users/me`. Select **Sign out** to end the session. On success the app clears its in-memory token and notifies other open tabs on the same origin through BroadcastChannel.
+Start the Docker Compose stack below before opening the app. Open [Create account](http://127.0.0.1:5173/register), select **Personal** or **Business**, then [sign in](http://127.0.0.1:5173/login). Use separate email addresses to test both roles. Business registration creates a merchant account. Receiving payments also requires approval and a merchant code.
+
+At sign-in and session renewal, the app loads the profile from `GET /api/v1/users/me` and keeps it in memory. Customers and merchants share the wallet dashboard. Merchants also see [Business](http://127.0.0.1:5173/business) with account information. Admins currently land on [My profile](http://127.0.0.1:5173/profile). Select **Sign out** there to end the session. On success the app clears its in-memory session and notifies other open tabs on the same origin through BroadcastChannel.
 
 After sign-in, the [dashboard](http://127.0.0.1:5173/dashboard) loads the current wallet. Select **Open wallet** to create one if needed. Use the eye icon to hide the balance, copy the 12-digit wallet number with the copy button, or select **Refresh** to load the latest balance. **My profile** opens the account details and sign-out controls.
 

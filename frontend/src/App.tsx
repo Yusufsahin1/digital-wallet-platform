@@ -7,6 +7,7 @@ import { WalletArtwork } from './features/auth/components/WalletArtwork'
 import { ProtectedRoute } from './features/auth/components/ProtectedRoute'
 import { Profile } from './features/auth/components/Profile'
 import { useAuth } from './features/auth/hooks/useAuth'
+import { Business } from './features/merchant/components/Business'
 import { Dashboard } from './features/wallet/components/Dashboard'
 import { walletCopy } from './features/wallet/copy'
 
@@ -16,11 +17,16 @@ export default function App() {
   const text = copy[language]
   const { session } = useAuth()
   const signedIn = session.status === 'authenticated'
+  const profile = signedIn && typeof session.profile === 'object' ? session.profile : undefined
+  const merchant = profile?.role === 'MERCHANT'
+  const hasWalletAccess = merchant || profile?.role === 'CUSTOMER'
+  const home = hasWalletAccess ? '/dashboard' : '/profile'
   const { pathname } = useLocation()
   const walletTitle = walletCopy[language].title
 
   useEffect(() => {
-    if (signedIn) document.title = pathname === '/profile' ? text.profile : walletTitle
+    if (!signedIn) return
+    document.title = pathname === '/profile' ? text.profile : pathname === '/business' ? text.business : walletTitle
   }, [signedIn, text, pathname, walletTitle])
 
   useEffect(() => {
@@ -39,8 +45,9 @@ export default function App() {
       <section className="flex min-w-0 flex-col px-6 sm:px-12">
         <header className="flex items-center justify-end gap-4 py-2 md:py-7">
           {signedIn && (
-            <nav className="account-nav">
-              <NavLink to="/dashboard"><Icon name="wallet" />{walletTitle}</NavLink>
+            <nav className={merchant ? 'account-nav merchant-nav' : 'account-nav'}>
+              {hasWalletAccess && <NavLink to="/dashboard"><Icon name="wallet" />{walletTitle}</NavLink>}
+              {merchant && <NavLink to="/business"><Icon name="business" />{text.business}</NavLink>}
               <NavLink to="/profile"><Icon name="profile" />{text.profile}</NavLink>
             </nav>
           )}
@@ -66,15 +73,16 @@ export default function App() {
             <Routes>
               {!signedIn && (
                 <>
-                  <Route path="/login" element={<AuthForm key="login" mode="login" text={text} />} />
+                  <Route path="/login" element={<AuthForm key={session.reason ?? 'login'} mode="login" text={text} />} />
                   <Route path="/register" element={<AuthForm key="register" mode="register" text={text} />} />
                 </>
               )}
               <Route element={<ProtectedRoute />}>
-                <Route path="/dashboard" element={<Dashboard language={language} />} />
+                {hasWalletAccess && <Route path="/dashboard" element={<Dashboard key={profile.id} language={language} />} />}
+                {merchant && <Route path="/business" element={<Business email={profile.email} language={language} />} />}
                 <Route path="/profile" element={<Profile text={text} />} />
               </Route>
-              <Route path="*" element={<Navigate to={signedIn ? '/dashboard' : '/login'} replace />} />
+              <Route path="*" element={<Navigate to={signedIn ? home : '/login'} replace />} />
             </Routes>
           )}
         </div>

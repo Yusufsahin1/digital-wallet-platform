@@ -11,6 +11,7 @@ export type UserProfile = {
 }
 
 export type RegistrationResponse = UserProfile
+export type AccountType = 'customer' | 'merchant'
 
 export type LoginResponse = {
   accessToken: string

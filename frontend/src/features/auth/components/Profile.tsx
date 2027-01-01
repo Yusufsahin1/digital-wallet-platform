@@ -1,31 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { Labels } from '../copy'
 import { useAuth } from '../hooks/useAuth'
-import { AuthError, getProfile } from '../services/authApi'
-import type { UserProfile } from '../types/auth'
 
 export function Profile({ text }: { text: Labels }) {
-  const { session, signOut, expireSession } = useAuth()
-  const accessToken = session.status === 'authenticated' ? session.accessToken : undefined
-  const [profile, setProfile] = useState<UserProfile>()
-  const [error, setError] = useState<'profileFailed' | 'forbidden'>()
-  const [attempt, setAttempt] = useState(0)
+  const { session, signOut, retryProfile } = useAuth()
+  const [retrying, setRetrying] = useState(false)
   const [logoutState, setLogoutState] = useState<'idle' | 'pending' | 'failed'>('idle')
+  if (session.status !== 'authenticated') return null
+  const { profile } = session
 
-  useEffect(() => {
-    if (!accessToken) return
-    const controller = new AbortController()
-    setError(undefined)
-    setProfile(undefined)
-    getProfile(accessToken, controller.signal).then(user => {
-      if (!controller.signal.aborted) setProfile(user)
-    }).catch(error => {
-      if (controller.signal.aborted) return
-      if (error instanceof AuthError && error.status === 401) expireSession(accessToken)
-      else setError(error instanceof AuthError && error.status === 403 ? 'forbidden' : 'profileFailed')
-    })
-    return () => controller.abort()
-  }, [accessToken, attempt, expireSession])
+  async function handleRetry() {
+    setRetrying(true)
+    await retryProfile()
+    setRetrying(false)
+  }
 
   async function handleLogout() {
     if (logoutState === 'pending') return
@@ -41,7 +29,7 @@ export function Profile({ text }: { text: Labels }) {
     <div className="w-full max-w-[400px]">
       <h1>{text.profile}</h1>
       <div className="my-8">
-        {profile ? (
+        {typeof profile === 'object' ? (
           <dl className="divide-y divide-[var(--line)] border-y border-[var(--line)]">
             {[
               [text.email, profile.email],
@@ -55,14 +43,16 @@ export function Profile({ text }: { text: Labels }) {
               </div>
             ))}
           </dl>
-        ) : error ? (
+        ) : (
           <div role="alert">
-            <p className="error">{text[error]}</p>
-            {error === 'profileFailed' && (
-              <button className="mt-3 underline" onClick={() => setAttempt(count => count + 1)}>{text.retry}</button>
+            <p className="error">{text[profile]}</p>
+            {profile === 'profileFailed' && (
+              <button className="mt-3 underline" disabled={retrying} onClick={handleRetry}>
+                {retrying ? text.loadingProfile : text.retry}
+              </button>
             )}
           </div>
-        ) : <p role="status">{text.loadingProfile}</p>}
+        )}
       </div>
       <button className="primary disabled:opacity-70" onClick={handleLogout} disabled={logoutState === 'pending'}>
         {logoutState === 'pending' ? text.pending : text.signOut}
