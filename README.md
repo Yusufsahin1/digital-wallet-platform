@@ -175,6 +175,12 @@ Compose gives the private key to Payment and the public key to Wallet. Both valu
 
 Payment resolves `wallet-service` through Eureka and Spring Cloud LoadBalancer. Its RestClient connect and read timeouts default to two and five seconds. Override `WALLET_CONNECT_TIMEOUT` and `WALLET_READ_TIMEOUT` for local testing. Payment uses the stored payment ID, releases its database connection before HTTP, and opens a short transaction to apply a definitive result. A timeout or Wallet 5xx leaves the payment pending. Customer-facing payment submission is planned for 6.5.
 
+### Wallet full refund posting
+
+Wallet can reverse a successful payment in full using the original customer, merchant and amount. It records a separate `REFUND` ledger transaction and commits it with both balance updates and the refund outcome. Only one refund can succeed per payment. Replaying a refund ID returns its original outcome, including a definitive rejection. An attempt that would exceed the customer balance limit of TRY 250,000.00 leaves both balances unchanged. After a definitive rejection, a different refund ID starts a fresh attempt.
+
+This operation is exercised by Wallet integration tests. Authenticated refund calls and the merchant API are planned for later steps in 6.6.
+
 ### Wallet tests
 
 Run `.\mvnw.cmd verify` from `backend/wallet-service` with JDK 21 for the entity, controller, security and context tests. To include repository and service integration tests, set `WALLET_TEST_DB_URL` and `WALLET_TEST_DB_PASSWORD` for a dedicated PostgreSQL test database owned by `wallet_app`. Flyway applies the migrations. Repository tests roll back their changes. Service tests create a private schema and drop it after the test class finishes.

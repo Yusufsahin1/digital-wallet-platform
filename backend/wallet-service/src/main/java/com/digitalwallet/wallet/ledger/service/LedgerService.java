@@ -51,6 +51,10 @@ public class LedgerService {
 		return post(TransactionType.PAYMENT, walletAccountId(sourceWalletId), walletAccountId(destinationWalletId), amount);
 	}
 
+	public UUID recordRefund(UUID merchantWalletId, UUID customerWalletId, BigDecimal amount) {
+		return post(TransactionType.REFUND, walletAccountId(merchantWalletId), walletAccountId(customerWalletId), amount);
+	}
+
 	private UUID post(TransactionType type, UUID sourceId, UUID destinationId, BigDecimal amount) {
 		if (sourceId.equals(destinationId)) {
 			throw new IllegalArgumentException("Ledger accounts must be distinct");

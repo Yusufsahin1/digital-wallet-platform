@@ -111,6 +111,14 @@ public class Wallet {
 		return normalizeAmount(amount, MIN_TRANSFER_AMOUNT, MAX_CASH_AMOUNT);
 	}
 
+	public void refundCustomer(Wallet recipient, BigDecimal amount) {
+		if (userId.equals(recipient.userId) || walletType != WalletType.MERCHANT
+				|| recipient.walletType != WalletType.CUSTOMER) {
+			throw new InvalidTransferException();
+		}
+		moveTo(recipient, paymentAmount(amount));
+	}
+
 	private void moveTo(Wallet recipient, BigDecimal value) {
 		requireActive();
 		recipient.requireActive();

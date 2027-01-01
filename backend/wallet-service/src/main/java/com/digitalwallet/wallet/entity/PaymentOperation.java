@@ -67,6 +67,18 @@ public class PaymentOperation {
 		return paymentId;
 	}
 
+	public UUID getCustomerId() {
+		return customerId;
+	}
+
+	public UUID getMerchantUserId() {
+		return merchantUserId;
+	}
+
+	public BigDecimal getAmount() {
+		return amount;
+	}
+
 	public UUID getTransactionId() {
 		return transactionId;
 	}

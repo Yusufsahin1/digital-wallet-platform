@@ -25,6 +25,7 @@ import com.digitalwallet.wallet.exception.WalletNumberGenerationException;
 import com.digitalwallet.wallet.ledger.enums.TransactionType;
 import com.digitalwallet.wallet.ledger.service.LedgerService;
 import com.digitalwallet.wallet.service.WalletPaymentService;
+import com.digitalwallet.wallet.service.WalletRefundService;
 import com.digitalwallet.wallet.service.WalletService;
 import com.digitalwallet.wallet.service.WalletTransactionService;
 import com.nimbusds.jose.JOSEException;
@@ -83,6 +84,9 @@ class WalletSecurityTests {
 
 	@MockitoBean
 	private WalletPaymentService walletPaymentService;
+
+	@MockitoBean
+	private WalletRefundService walletRefundService;
 
 	@MockitoBean
 	private WalletTransactionService walletTransactionService;
