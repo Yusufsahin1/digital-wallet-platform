@@ -63,8 +63,18 @@
 .cash-dialog h2 { font-size: 26px; line-height: 1.2; letter-spacing: -.03em; font-weight: 600; margin-bottom: 26px; }
 .cash-dialog input { font-size: 21px; font-variant-numeric: tabular-nums; }
 #cash-amount, #payment-amount { padding-right: 64px; }
-.wallet-history { margin-top: clamp(28px, 3.5vh, 40px); }
-.wallet-history h2 { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.history-switch {
+  display: flex; gap: 24px; margin-top: clamp(28px, 3.5vh, 40px);
+  border-bottom: 1px solid var(--line); color: var(--secondary);
+}
+.history-switch button {
+  font-size: clamp(16px, 3vw, 21px); font-weight: 600; letter-spacing: -.02em;
+  padding-block: 10px; border-bottom: 3px solid transparent;
+}
+.history-switch button[aria-pressed="true"] { color: var(--accent); border-color: currentColor; }
+.wallet-history .payment-row { align-items: start; justify-content: space-between; padding-block: 16px; }
+.payment-row small { display: block; color: var(--secondary); font-weight: 400; margin-top: 4px; }
+.wallet-history .payment-row button { margin: 4px 0 0 auto; padding: 6px 0; font-size: 14px; }
 .wallet-history li {
   display: flex; align-items: center; gap: 12px; padding-block: 8px;
   border-bottom: 1px solid var(--line); font-weight: 600;

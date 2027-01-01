@@ -3,6 +3,8 @@ import { Icon } from '../../../components/Icon'
 import type { Language } from '../../auth/copy'
 import { useAuth } from '../../auth/hooks/useAuth'
 import { WalletArtwork } from '../../auth/components/WalletArtwork'
+import { PaymentHistory } from '../../payment/components/PaymentHistory'
+import { paymentCopy } from '../../payment/copy'
 import { walletCopy } from '../copy'
 import { getWallet, openWallet, WalletError, type CashAction, type Wallet } from '../services/walletApi'
 import { WalletOverview } from './WalletOverview'
@@ -18,6 +20,7 @@ export function Dashboard({ language }: { language: Language }) {
   const token = session.status === 'authenticated' ? session.accessToken : undefined
   const [state, setState] = useState<State>('loading')
   const [hidden, setHidden] = useState(false)
+  const [showPayments, setShowPayments] = useState(false)
   const [completed, setCompleted] = useState<CashAction>()
   const current = useRef<AbortController | null>(null)
 
@@ -95,7 +98,17 @@ export function Dashboard({ language }: { language: Language }) {
           <Icon name="check" />{success[completed]}
         </p>
       )}
-      {typeof state === 'object' && <TransactionHistory language={language} />}
+      {typeof state === 'object' && (
+        <>
+          <div className="history-switch">
+            <button aria-pressed={!showPayments} onClick={() => setShowPayments(false)}>{text.history}</button>
+            <button aria-pressed={showPayments} onClick={() => setShowPayments(true)}>{paymentCopy[language].payments}</button>
+          </div>
+          {showPayments
+            ? <PaymentHistory wallet={state} language={language} onRefresh={() => load('read')} />
+            : <TransactionHistory language={language} />}
+        </>
+      )}
     </div>
   )
 }

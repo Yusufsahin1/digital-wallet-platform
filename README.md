@@ -32,6 +32,10 @@ If the result is uncertain, keep the tab open. Select **Pending** and use **Chec
 
 **Transaction history** shows the five most recent entries. Select **Show more** for older entries. A transfer appears as a debit for the sender and a credit for the recipient. Use **Refresh** to check for incoming funds. The dashboard reloads both the balance and history after a successful transaction.
 
+Select **Payments** beside **Transaction history** to view sent or received payments, ten per page. A merchant can select **Full refund** on a completed payment. Verify the payment ID and amount before selecting **Confirm refund**. Closing the result reloads the wallet and payments.
+
+If the refund response is lost, reopen the same payment in the same tab and select **Retry same refund**. The browser reuses the key saved for that wallet and payment. A retry can complete the refund. If the status is **Refund pending**, use **Refresh** to check progress.
+
 For deposits, withdrawals and transfers, use **Review pending transaction** in the same tab to retry a lost response with the original amount, recipient (for transfers) and idempotency key. The browser keeps the pending request in wallet-specific session storage across reloads. Closing the tab can discard it. Check the wallet before starting a new transaction in another tab.
 
 The client keeps the access token in memory. It uses the HttpOnly cookie to restore the session on page load and refreshes the token shortly before expiry. A 401 on the initial refresh is expected without a session. Concurrent refresh calls share one request within a tab. Browsers with Web Locks also serialize cookie changes across tabs on the same origin.

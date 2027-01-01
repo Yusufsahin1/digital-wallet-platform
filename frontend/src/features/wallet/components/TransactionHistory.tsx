@@ -39,7 +39,7 @@ export function TransactionHistory({ language }: { language: Language }) {
 
   return (
     <section className="wallet-history" aria-labelledby="history-title">
-      <h2 id="history-title">{text.history}</h2>
+      <h2 className="sr-only" id="history-title">{text.history}</h2>
       <ul>
         {items.map(item => {
           const incoming = item.amount > 0
