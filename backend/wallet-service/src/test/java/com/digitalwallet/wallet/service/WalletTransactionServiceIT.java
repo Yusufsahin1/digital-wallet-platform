@@ -87,7 +87,12 @@ class WalletTransactionServiceIT {
 		assertThat(walletRefundService.process(failedId, key).getFailureReason())
 				.isEqualTo(PaymentFailure.BALANCE_LIMIT_EXCEEDED);
 		UUID refundId = UUID.randomUUID();
+		assertThat(walletRefundService.findResult(refundId)).isEmpty();
 		var posted = walletRefundService.process(refundId, key);
+		assertThat(walletRefundService.findResult(refundId).orElseThrow().getTransactionId())
+				.isEqualTo(posted.getTransactionId());
+		assertThat(walletRefundService.findResult(failedId).orElseThrow().getFailureReason())
+				.isEqualTo(PaymentFailure.BALANCE_LIMIT_EXCEEDED);
 		assertThat(walletRefundService.process(refundId, key).getTransactionId()).isEqualTo(posted.getTransactionId());
 		assertThatThrownBy(() -> walletRefundService.process(refundId, UUID.randomUUID()))
 				.isInstanceOf(IdempotencyConflictException.class);

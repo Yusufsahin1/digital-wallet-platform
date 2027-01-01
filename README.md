@@ -181,6 +181,8 @@ Wallet can reverse a successful payment in full using the original customer, mer
 
 Payment calls `POST /internal/v1/refunds` with `paymentId` and `refundId`. Wallet requires the `refunds.write` service scope and reads the original amount from its payment record. A definitive outcome returns HTTP 200 with `COMPLETED` or `FAILED`.
 
+Payment can look up a single attempt with `GET /internal/v1/refunds/{refundId}` using the `refunds.read` scope. Wallet returns the same outcome format as POST. HTTP 404 means Wallet has no stored outcome yet. Reading an attempt never moves funds.
+
 Payment commits a pending refund attempt and marks the payment `REFUND_PENDING` before the Wallet call. It then applies both final states in a separate transaction. A timeout preserves both pending states. A definitive rejection returns the payment to `COMPLETED` so the merchant can retry with a new key.
 
 ### Wallet tests

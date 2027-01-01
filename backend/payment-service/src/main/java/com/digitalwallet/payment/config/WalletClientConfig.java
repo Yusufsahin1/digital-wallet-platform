@@ -39,10 +39,10 @@ public class WalletClientConfig {
 		requestFactory.setReadTimeout(readTimeout);
 		return RestClient.builder().requestFactory(requestFactory).baseUrl("http://wallet-service")
 				.requestInterceptor((request, body, execution) -> {
-					String scope = HttpMethod.POST.equals(request.getMethod()) ? "payments.write" : "payments.read";
-					if ("/internal/v1/refunds".equals(request.getURI().getPath())) {
-						scope = "refunds.write";
-					}
+					String path = request.getURI().getPath();
+					String resource = path.equals("/internal/v1/refunds") || path.startsWith("/internal/v1/refunds/")
+							? "refunds" : "payments";
+					String scope = resource + (HttpMethod.POST.equals(request.getMethod()) ? ".write" : ".read");
 					request.getHeaders().setBearerAuth(paymentServiceTokenIssuer.issue(scope));
 					return execution.execute(request, body);
 				});

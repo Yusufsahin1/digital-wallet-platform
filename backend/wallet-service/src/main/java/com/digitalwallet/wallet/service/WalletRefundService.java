@@ -1,6 +1,7 @@
 package com.digitalwallet.wallet.service;
 
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.digitalwallet.wallet.entity.RefundOperation;
@@ -79,5 +80,10 @@ public class WalletRefundService {
 				? ledgerService.recordRefund(merchant.getId(), customer.getId(), original.getAmount())
 				: null;
 		return refundOperationRepository.save(new RefundOperation(refundId, paymentId, transactionId, failure));
+	}
+
+	@Transactional(readOnly = true)
+	public Optional<RefundOperation> findResult(UUID refundId) {
+		return refundOperationRepository.findById(refundId);
 	}
 }

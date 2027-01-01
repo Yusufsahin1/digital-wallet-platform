@@ -19,6 +19,7 @@ import com.digitalwallet.payment.payment.client.WalletPaymentClient;
 import com.digitalwallet.payment.payment.entity.Payment;
 import com.digitalwallet.payment.payment.enums.PaymentStatus;
 import com.digitalwallet.payment.payment.repository.PaymentRepository;
+import com.digitalwallet.payment.refund.client.WalletRefundClient;
 import com.digitalwallet.payment.refund.enums.RefundStatus;
 import com.digitalwallet.payment.refund.repository.RefundRepository;
 import com.digitalwallet.payment.refund.service.RefundService;
@@ -69,6 +70,7 @@ class WalletPostingIT {
 	@Autowired private RefundService refundService;
 	@Autowired private RefundRepository refundRepository;
 	@Autowired private WalletPaymentClient walletPaymentClient;
+	@Autowired private WalletRefundClient walletRefundClient;
 	@Autowired private PaymentRepository paymentRepository;
 	@Autowired private TransactionTemplate transactionTemplate;
 	@Autowired private JdbcTemplate jdbc;
@@ -270,6 +272,23 @@ class WalletPostingIT {
 		assertThat(walletPaymentClient.findPayment(paymentId).transactionId()).isEqualTo(walletTransaction);
 		assertThat(REQUEST.get().path()).isEqualTo("/internal/v1/payments/" + paymentId);
 		assertToken("payments.read");
+	}
+
+	@Test
+	void looksUpRefundWithReadScopeAndPreservesNotFound() throws Exception {
+		UUID refundId = UUID.randomUUID();
+		REPLY.set(new Reply(200, """
+				{"refundId":"%s","status":"COMPLETED","transactionId":"%s"}
+				""".formatted(refundId, walletTransaction), false));
+		var result = walletRefundClient.findRefund(refundId);
+		assertThat(result.refundId()).isEqualTo(refundId);
+		assertThat(result.transactionId()).isEqualTo(walletTransaction);
+		assertThat(REQUEST.get().path()).isEqualTo("/internal/v1/refunds/" + refundId);
+		assertToken("refunds.read");
+
+		REPLY.set(new Reply(404, "", false));
+		assertThatThrownBy(() -> walletRefundClient.findRefund(refundId))
+				.isInstanceOf(HttpClientErrorException.NotFound.class);
 	}
 
 	@Test

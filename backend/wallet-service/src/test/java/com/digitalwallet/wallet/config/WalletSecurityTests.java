@@ -203,6 +203,36 @@ class WalletSecurityTests {
 	}
 
 	@Test
+	void refundLookupRequiresDedicatedReadScope() throws Exception {
+		String path = "/internal/v1/refunds";
+		UUID refundId = UUID.randomUUID();
+		String lookup = path + "/" + refundId;
+		String read = serviceToken(paymentKey, c -> c.claim("scope", "refunds.read"));
+		mvc.perform(get(lookup)).andExpect(status().isUnauthorized());
+		for (String scope : new String[] {"payments.read", "refunds.write"}) {
+			mvc.perform(get(lookup).header("Authorization", serviceToken(paymentKey, c -> c.claim("scope", scope))))
+					.andExpect(status().isForbidden());
+		}
+		mvc.perform(post(path).header("Authorization", read)).andExpect(status().isForbidden());
+		verifyNoInteractions(walletRefundService);
+
+		UUID transactionId = UUID.randomUUID();
+		var completed = new RefundOperation(refundId, UUID.randomUUID(), transactionId, null);
+		UUID failedId = UUID.randomUUID();
+		var failed = new RefundOperation(failedId, UUID.randomUUID(), null, PaymentFailure.INSUFFICIENT_FUNDS);
+		when(walletRefundService.findResult(refundId)).thenReturn(Optional.empty(), Optional.of(completed));
+		when(walletRefundService.findResult(failedId)).thenReturn(Optional.of(failed));
+		mvc.perform(get(lookup).header("Authorization", read)).andExpect(status().isNotFound());
+		mvc.perform(get(lookup).header("Authorization", read)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.refundId").value(refundId.toString()))
+				.andExpect(jsonPath("$.status").value("COMPLETED"))
+				.andExpect(jsonPath("$.transactionId").value(transactionId.toString()));
+		mvc.perform(get(path + "/" + failedId).header("Authorization", read)).andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("FAILED"))
+				.andExpect(jsonPath("$.failureReason").value("INSUFFICIENT_FUNDS"));
+	}
+
+	@Test
 	void internalRefundRequiresRefundScope() throws Exception {
 		String path = "/internal/v1/refunds";
 		UUID refundId = UUID.randomUUID();

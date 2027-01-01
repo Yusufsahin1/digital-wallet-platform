@@ -50,7 +50,7 @@ public class WalletPaymentSecurityConfig {
 		var converter = new JwtAuthenticationConverter();
 		converter.setJwtGrantedAuthoritiesConverter(authorities);
 
-		return http.securityMatcher(PAYMENTS, PAYMENTS + "/**", REFUNDS)
+		return http.securityMatcher(PAYMENTS, PAYMENTS + "/**", REFUNDS, REFUNDS + "/**")
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.csrf(AbstractHttpConfigurer::disable)
 				.logout(AbstractHttpConfigurer::disable)
@@ -58,6 +58,7 @@ public class WalletPaymentSecurityConfig {
 						.requestMatchers(HttpMethod.POST, PAYMENTS).hasAuthority("SCOPE_payments.write")
 						.requestMatchers(HttpMethod.POST, REFUNDS).hasAuthority("SCOPE_refunds.write")
 						.requestMatchers(HttpMethod.GET, PAYMENTS + "/{paymentId}").hasAuthority("SCOPE_payments.read")
+						.requestMatchers(HttpMethod.GET, REFUNDS + "/{refundId}").hasAuthority("SCOPE_refunds.read")
 						.anyRequest().denyAll())
 				.oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt
 						.decoder(decoder).jwtAuthenticationConverter(converter)))
