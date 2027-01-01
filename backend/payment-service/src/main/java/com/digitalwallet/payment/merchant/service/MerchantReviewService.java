@@ -68,7 +68,7 @@ public class MerchantReviewService {
 	}
 
 	private MerchantApplication lockApplication(UUID id) {
-		return applicationRepository.findForReview(id)
+		return applicationRepository.findForReviewById(id)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Application not found."));
 	}
 }

@@ -343,7 +343,7 @@ class WalletPostingIT {
 	}
 
 	private void completeOriginalPayment() {
-		transactionTemplate.executeWithoutResult(transaction -> paymentRepository.findForSettlement(paymentId)
+		transactionTemplate.executeWithoutResult(transaction -> paymentRepository.findForSettlementById(paymentId)
 				.orElseThrow().complete(walletTransaction));
 	}
 

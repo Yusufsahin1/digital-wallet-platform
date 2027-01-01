@@ -83,7 +83,7 @@ public class WalletTransactionService {
 			throw new IllegalArgumentException("Idempotency key is required");
 		}
 		// Lock first so concurrent retries see the receipt committed by the preceding request.
-		Wallet wallet = walletRepository.findByUserIdForUpdate(userId).orElseThrow(WalletNotFoundException::new);
+		Wallet wallet = walletRepository.findForUpdateByUserId(userId).orElseThrow(WalletNotFoundException::new);
 		var receipt = walletReceiptRepository.findByWalletIdAndIdempotencyKey(wallet.getId(), key);
 		if (receipt.isPresent()) {
 			return replay(receipt.get(), type, amount);

@@ -83,7 +83,7 @@ public class WalletPostingService {
 	}
 
 	private PaymentStatus settle(UUID paymentId, WalletPaymentResponse result) {
-		Payment payment = paymentRepository.findForSettlement(paymentId).orElseThrow();
+		Payment payment = paymentRepository.findForSettlementById(paymentId).orElseThrow();
 		if (payment.getStatus() == PaymentStatus.PENDING) {
 			switch (result.status()) {
 				case COMPLETED -> payment.complete(result.transactionId());

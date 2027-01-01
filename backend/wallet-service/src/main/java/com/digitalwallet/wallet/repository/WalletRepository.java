@@ -17,8 +17,7 @@ public interface WalletRepository extends Repository<Wallet, UUID> {
 	Optional<Wallet> findByUserId(UUID userId);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
-	@Query("select w from Wallet w where w.userId = ?1")
-	Optional<Wallet> findByUserIdForUpdate(UUID userId);
+	Optional<Wallet> findForUpdateByUserId(UUID userId);
 
 	// Lock in the same order even when two transfers go in opposite directions.
 	@Lock(LockModeType.PESSIMISTIC_WRITE)

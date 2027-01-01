@@ -128,7 +128,7 @@ public class RefundService {
 	}
 
 	private Payment lockPayment(UUID paymentId) {
-		return paymentRepository.findForSettlement(paymentId).orElseThrow(RefundService::paymentNotFound);
+		return paymentRepository.findForSettlementById(paymentId).orElseThrow(RefundService::paymentNotFound);
 	}
 
 	private static ResponseStatusException paymentNotFound() {

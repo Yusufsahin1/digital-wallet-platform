@@ -17,8 +17,7 @@ public interface MerchantApplicationRepository extends Repository<MerchantApplic
 	MerchantApplication saveAndFlush(MerchantApplication application);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
-	@Query("select a from MerchantApplication a where a.id = ?1")
-	Optional<MerchantApplication> findForReview(UUID id);
+	Optional<MerchantApplication> findForReviewById(UUID id);
 
 	@Query("""
 			select new com.digitalwallet.payment.merchant.dto.ApplicationResponse(
