@@ -4,6 +4,7 @@ import com.digitalwallet.payment.merchant.repository.MerchantApplicationReposito
 import com.digitalwallet.payment.merchant.service.MerchantReviewService;
 import com.digitalwallet.payment.payment.service.PaymentSubmissionService;
 import com.digitalwallet.payment.payment.service.WalletPostingService;
+import com.digitalwallet.payment.reconciliation.repository.ReconciliationRepository;
 import com.digitalwallet.payment.refund.service.RefundService;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -26,6 +27,9 @@ class PaymentServiceApplicationTests {
 
 	@MockitoBean
 	private PaymentSubmissionService paymentSubmissionService;
+
+	@MockitoBean
+	private ReconciliationRepository reconciliationRepository;
 
 	@MockitoBean
 	private RefundService refundService;

@@ -74,6 +74,9 @@ services:
       PAYMENT_SERVICE_JWT_PRIVATE_KEY: ${PAYMENT_SERVICE_JWT_PRIVATE_KEY:-}
       WALLET_CONNECT_TIMEOUT: ${WALLET_CONNECT_TIMEOUT:-2s}
       WALLET_READ_TIMEOUT: ${WALLET_READ_TIMEOUT:-5s}
+      RECONCILIATION_INTERVAL: ${RECONCILIATION_INTERVAL:-30s}
+      RECONCILIATION_MINIMUM_AGE: ${RECONCILIATION_MINIMUM_AGE:-60s}
+      RECONCILIATION_BATCH_SIZE: ${RECONCILIATION_BATCH_SIZE:-50}
       IDENTITY_JWK_SET_URI: http://identity-service:8081/.well-known/jwks.json
     healthcheck:
       test: ["CMD", "curl", "-fsS", "--max-time", "3", "-o", "/dev/null", "-X", "OPTIONS", "http://127.0.0.1:8083/api/v1/merchant-applications"]

@@ -36,6 +36,10 @@ identity:
     audience: digital-wallet-api
 
 payment:
+  reconciliation:
+    interval: ${RECONCILIATION_INTERVAL:30s}
+    minimum-age: ${RECONCILIATION_MINIMUM_AGE:60s}
+    batch-size: ${RECONCILIATION_BATCH_SIZE:50}
   wallet:
     service-jwt-private-key: ${PAYMENT_SERVICE_JWT_PRIVATE_KEY:}
     connect-timeout: ${WALLET_CONNECT_TIMEOUT:2s}

@@ -274,7 +274,7 @@ Replace the example code with the approved merchant's code. Payment identifies t
 | 404 | Merchant code does not identify an approved profile. |
 | 409 | The same customer used the key with different payment data. |
 
-Repeat the exact POST with the same key to read the same payment's latest status. A repeat submission never starts another Wallet call. Use a new key only for a new payment, including a new attempt after a definitive refusal. A pending payment can remain unresolved after a timeout or process restart. Automatic reconciliation is planned for 6.7.
+Repeat the exact POST with the same key to read the same payment's latest status. A repeat submission never starts another Wallet call. Use a new key only for a new payment, including a new attempt after a definitive refusal. Payment checks pending operations in the background after a timeout or process restart.
 
 ### Full refunds
 
@@ -316,7 +316,17 @@ Flyway V2 adds `payments`. The model accepts TRY 0.01 through 50,000.00 and reje
 
 A timeout leaves the operation pending until its outcome is known. Refund transitions preserve the original Wallet transaction ID. The entity enforces transitions and database checks enforce valid field combinations.
 
-Payment can reconcile a single pending payment or refund internally. It queries Wallet first and only resubmits the original request with the same IDs after a lookup returns 404. A timeout or 5xx leaves the operation pending. The scheduler is planned for 6.7.3. Replaying a public request only reads the current state.
+### Automatic reconciliation
+
+Payment checks pending payments and refund attempts in the background. It queries Wallet first and only resubmits the original request with the same IDs after a lookup returns 404. A timeout or 5xx leaves the operation pending. Replaying a public request only reads the current state.
+
+| Optional environment variable | Default | Meaning |
+| --- | --- | --- |
+| `RECONCILIATION_INTERVAL` | `30s` | Delay before the first run and between the end of one run and the next start |
+| `RECONCILIATION_MINIMUM_AGE` | `60s` | Minimum age of a payment or refund attempt before its first check |
+| `RECONCILIATION_BATCH_SIZE` | `50` | Maximum records per type per run, up to 50 payments and 50 refunds by default |
+
+Before calling Wallet, Payment reserves the next check in PostgreSQL. If the operation remains pending, the delay increases from 1 to 2, 4, 8 and then 15 minutes. It stays at 15 minutes across further attempts. Restarts preserve this schedule. Only pending rows are eligible. Retry count alone never causes a rejection.
 
 ### Payment Service checks
 
