@@ -16,7 +16,9 @@ npm run dev
 
 Start the Docker Compose stack below before opening the app. Open [Create account](http://127.0.0.1:5173/register), select **Personal** or **Business**, then [sign in](http://127.0.0.1:5173/login). Use separate email addresses to test both roles. Business registration creates a merchant account. Receiving payments also requires approval and a merchant code.
 
-At sign-in and session renewal, the app loads the profile from `GET /api/v1/users/me` and keeps it in memory. Customers and merchants share the wallet dashboard. Merchants also see [Business](http://127.0.0.1:5173/business) with account information. Admins currently land on [My profile](http://127.0.0.1:5173/profile). Select **Sign out** there to end the session. On success the app clears its in-memory session and notifies other open tabs on the same origin through BroadcastChannel.
+At sign-in and session renewal, the app loads the profile from `GET /api/v1/users/me` and keeps it in memory. Customers and merchants share the wallet dashboard. Admins currently land on [My profile](http://127.0.0.1:5173/profile). Select **Sign out** there to end the session. On success the app clears its in-memory session and notifies other open tabs on the same origin through BroadcastChannel.
+
+Merchants can open [Business](http://127.0.0.1:5173/business), enter a business name and description and select **Submit application**. Use the [admin review API](#admin-review) to approve or reject it. Select **Check status** to see the decision. A rejection shows the reason and keeps the previous details editable. After approval, use **Copy code** to share the merchant code. Open a wallet before accepting payments.
 
 After sign-in, the [dashboard](http://127.0.0.1:5173/dashboard) loads the current wallet. Select **Open wallet** to create one if needed. Use the eye icon to hide the balance, copy the 12-digit wallet number with the copy button, or select **Refresh** to load the latest balance. **My profile** opens the account details and sign-out controls.
 

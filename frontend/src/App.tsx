@@ -79,7 +79,7 @@ export default function App() {
               )}
               <Route element={<ProtectedRoute />}>
                 {hasWalletAccess && <Route path="/dashboard" element={<Dashboard key={profile.id} language={language} />} />}
-                {merchant && <Route path="/business" element={<Business email={profile.email} language={language} />} />}
+                {merchant && <Route path="/business" element={<Business key={profile.id} email={profile.email} language={language} />} />}
                 <Route path="/profile" element={<Profile text={text} />} />
               </Route>
               <Route path="*" element={<Navigate to={signedIn ? home : '/login'} replace />} />
