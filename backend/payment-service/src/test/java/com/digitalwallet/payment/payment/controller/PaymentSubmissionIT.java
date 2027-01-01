@@ -32,6 +32,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -81,6 +82,45 @@ class PaymentSubmissionIT {
 		jdbc.update("delete from payments where merchant_id=?", merchant);
 		jdbc.update("delete from merchants where id=?", merchant);
 		jdbc.update("delete from merchant_applications where id=?", application);
+	}
+
+	@Test
+	void restrictsHistoryToTheAuthenticatedPartyAndPagesByNewestFirst() throws Exception {
+		completeWalletPayments();
+		submit(BODY).andExpect(status().isCreated());
+		mvc.perform(request("another", BODY, key)).andExpect(status().isCreated());
+		UUID first = paymentRepository.findByCustomerIdAndIdempotencyKey(customer, key).orElseThrow().getId();
+		UUID second = paymentRepository.findByCustomerIdAndIdempotencyKey(other, key).orElseThrow().getId();
+		jdbc.update("update payments set created_at = created_at - interval '1 hour' where id = ?", first);
+
+		mvc.perform(get(PATH).header("Authorization", "Bearer customer").param("customerId", other.toString()))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
+				.andExpect(jsonPath("$.items[0].id").value(first.toString()))
+				.andExpect(jsonPath("$.items[0].merchantCode").value("MRC-12345678"))
+				.andExpect(jsonPath("$.items[0].idempotencyKey").doesNotExist());
+		mvc.perform(get(PATH).header("Authorization", "Bearer merchant").param("size", "1"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
+				.andExpect(jsonPath("$.items[0].id").value(second.toString()))
+				.andExpect(jsonPath("$.items[0].customerId").doesNotExist())
+				.andExpect(jsonPath("$.hasNext").value(true));
+		mvc.perform(get(PATH).header("Authorization", "Bearer merchant").param("size", "1").param("page", "1"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(first.toString()))
+				.andExpect(jsonPath("$.hasNext").value(false));
+		token("unrelated", merchant, "MERCHANT");
+		mvc.perform(get(PATH).header("Authorization", "Bearer unrelated"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+		verify(walletPaymentClient, times(2)).postPayment(any());
+	}
+
+	@Test
+	void rejectsUnauthorizedHistoryAndInvalidPagination() throws Exception {
+		mvc.perform(get(PATH)).andExpect(status().isUnauthorized());
+		mvc.perform(get(PATH).header("Authorization", "Bearer admin")).andExpect(status().isForbidden());
+		for (String query : List.of("page=-1", "page=1000001", "size=0", "size=101")) {
+			mvc.perform(get(PATH + "?" + query).header("Authorization", "Bearer customer"))
+					.andExpect(status().isBadRequest());
+		}
+		verifyNoInteractions(walletPaymentClient);
 	}
 
 	@Test

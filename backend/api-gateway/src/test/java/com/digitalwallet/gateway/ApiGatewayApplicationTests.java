@@ -101,12 +101,14 @@ class ApiGatewayApplicationTests {
 	}
 
 	@Test
-	void forwardsOnlyAuthenticatedPaymentPosts() throws Exception {
+	void forwardsAuthenticatedPaymentReadsAndPosts() throws Exception {
 		String path = "/api/v1/payments";
 		String token = sign(signingKey, claims -> claims.claim("role", "CUSTOMER"));
 		assertThat(send("POST", path, null).statusCode()).isEqualTo(401);
 		assertThat(send("POST", path, token).statusCode()).isEqualTo(204);
-		assertThat(send("GET", path, token).statusCode()).isEqualTo(404);
+		assertThat(send("GET", path, null).statusCode()).isEqualTo(401);
+		assertThat(send("GET", path, token).statusCode()).isEqualTo(204);
+		assertThat(send("DELETE", path, token).statusCode()).isEqualTo(404);
 	}
 
 	@Test

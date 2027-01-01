@@ -2,7 +2,7 @@ package com.digitalwallet.payment;
 
 import com.digitalwallet.payment.merchant.repository.MerchantApplicationRepository;
 import com.digitalwallet.payment.merchant.service.MerchantReviewService;
-import com.digitalwallet.payment.payment.service.PaymentSubmissionService;
+import com.digitalwallet.payment.payment.service.PaymentService;
 import com.digitalwallet.payment.payment.service.WalletPostingService;
 import com.digitalwallet.payment.reconciliation.repository.ReconciliationRepository;
 import com.digitalwallet.payment.refund.service.RefundService;
@@ -26,7 +26,7 @@ class PaymentServiceApplicationTests {
 	private WalletPostingService walletPostingService;
 
 	@MockitoBean
-	private PaymentSubmissionService paymentSubmissionService;
+	private PaymentService paymentService;
 
 	@MockitoBean
 	private ReconciliationRepository reconciliationRepository;

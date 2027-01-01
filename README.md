@@ -284,9 +284,21 @@ Replace the example code with the approved merchant's code. Payment identifies t
 
 Repeat the exact POST with the same key to read the same payment's latest status. A repeat submission never starts another Wallet call. Use a new key only for a new payment, including a new attempt after a definitive refusal. Payment checks pending operations in the background after a timeout or process restart.
 
+### Payment history
+
+Use the access token from a customer or merchant login. Customers see payments they sent and merchants see payments they received. The service derives ownership from the token. Admin accounts cannot use this endpoint.
+
+```powershell
+$headers = @{ Authorization = "Bearer $($login.accessToken)" }
+$history = Invoke-RestMethod -Uri "http://127.0.0.1:8080/api/v1/payments?page=0&size=20" -Headers $headers
+$history.items | Format-Table id, merchantCode, amount, currency, status, createdAt
+```
+
+Results include all payment statuses, newest first, with ID descending for ties. The response contains `items`, `page`, `size` and `hasNext`. Pages start at 0 and accept up to 1,000,000. Size defaults to 20 and accepts 1–100. Reading history never retries a payment.
+
 ### Full refunds
 
-Log in as the merchant who received the payment. Copy the payment ID from the completed payment response. Submit an empty POST body with a UUID idempotency key.
+Log in as the merchant who received the payment. Copy the ID of a `COMPLETED` payment from payment history. Submit an empty POST body with a UUID idempotency key.
 
 ```powershell
 $paymentId = Read-Host 'Completed payment ID'

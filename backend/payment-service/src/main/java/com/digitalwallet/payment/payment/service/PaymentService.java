@@ -10,20 +10,23 @@ import com.digitalwallet.payment.payment.entity.Payment;
 import com.digitalwallet.payment.payment.repository.PaymentRepository;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-public class PaymentSubmissionService {
+public class PaymentService {
 
 	private final PaymentRepository paymentRepository;
 	private final MerchantRepository merchantRepository;
 	private final WalletPostingService walletPostingService;
 
-	public PaymentSubmissionService(PaymentRepository paymentRepository, MerchantRepository merchantRepository,
+	public PaymentService(PaymentRepository paymentRepository, MerchantRepository merchantRepository,
 			WalletPostingService walletPostingService) {
 		this.paymentRepository = paymentRepository;
 		this.merchantRepository = merchantRepository;
@@ -60,6 +63,16 @@ public class PaymentSubmissionService {
 		walletPostingService.post(payment.getId());
 		Payment current = paymentRepository.findById(payment.getId()).orElseThrow();
 		return new PaymentSubmission(PaymentResponse.from(current, request.merchantCode()), true);
+	}
+
+	@Transactional(readOnly = true)
+	public Slice<PaymentResponse> history(UUID userId, String role, int page, int size) {
+		var pageable = PageRequest.of(page, size);
+		return switch (role) {
+			case "CUSTOMER" -> paymentRepository.findSent(userId, pageable);
+			case "MERCHANT" -> paymentRepository.findReceived(userId, pageable);
+			default -> throw new AccessDeniedException("Payment history is unavailable for this role.");
+		};
 	}
 
 	private PaymentSubmission replay(Payment payment, UUID merchantId, PaymentRequest request) {

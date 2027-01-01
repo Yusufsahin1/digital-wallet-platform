@@ -59,7 +59,7 @@ public class SecurityConfig {
 				.securityMatcher(ServerWebExchangeMatchers.matchers(
 						ServerWebExchangeMatchers.pathMatchers(HttpMethod.GET, "/api/v1/users/me", "/api/v1/wallets/me",
 								"/api/v1/wallets/me/transactions", "/api/v1/merchant-applications/me",
-								"/api/v1/admin/merchant-applications"),
+								"/api/v1/admin/merchant-applications", "/api/v1/payments"),
 						ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/v1/wallets",
 								"/api/v1/wallets/me/deposits", "/api/v1/wallets/me/withdrawals",
 								"/api/v1/wallets/me/transfers", "/api/v1/merchant-applications", "/api/v1/payments",
