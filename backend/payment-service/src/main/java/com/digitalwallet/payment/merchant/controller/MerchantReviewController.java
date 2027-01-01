@@ -3,7 +3,7 @@ package com.digitalwallet.payment.merchant.controller;
 import java.io.IOException;
 import java.util.UUID;
 
-import com.digitalwallet.payment.merchant.dto.PendingApplications;
+import com.digitalwallet.payment.merchant.dto.PendingApplicationsResponse;
 import com.digitalwallet.payment.merchant.dto.RejectionRequest;
 import com.digitalwallet.payment.merchant.service.MerchantReviewService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -32,13 +32,13 @@ public class MerchantReviewController {
 	}
 
 	@GetMapping
-	public PendingApplications pending(@RequestParam(defaultValue = "0") int page,
+	public PendingApplicationsResponse pending(@RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "20") int size) {
 		if (page < 0 || page > 1_000_000 || size < 1 || size > 100) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page or size.");
 		}
 		var applications = reviewService.pending(page, size);
-		return new PendingApplications(applications.getContent(), page, size, applications.hasNext());
+		return new PendingApplicationsResponse(applications.getContent(), page, size, applications.hasNext());
 	}
 
 	@PostMapping("/{id}/approve")

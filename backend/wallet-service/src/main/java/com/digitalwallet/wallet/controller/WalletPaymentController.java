@@ -3,7 +3,7 @@ package com.digitalwallet.wallet.controller;
 import java.util.UUID;
 
 import com.digitalwallet.wallet.dto.WalletPaymentRequest;
-import com.digitalwallet.wallet.dto.WalletPaymentResult;
+import com.digitalwallet.wallet.dto.WalletPaymentResponse;
 import com.digitalwallet.wallet.service.WalletPaymentService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -25,13 +25,13 @@ public class WalletPaymentController {
 	}
 
 	@PostMapping
-	public WalletPaymentResult postPayment(@Valid @RequestBody WalletPaymentRequest request) {
-		return WalletPaymentResult.from(walletPaymentService.process(request.paymentId(), request.customerId(),
+	public WalletPaymentResponse postPayment(@Valid @RequestBody WalletPaymentRequest request) {
+		return WalletPaymentResponse.from(walletPaymentService.process(request.paymentId(), request.customerId(),
 				request.merchantUserId(), request.amount(), request.currency()));
 	}
 
 	@GetMapping("/{paymentId}")
-	public ResponseEntity<WalletPaymentResult> findPayment(@PathVariable UUID paymentId) {
-		return ResponseEntity.of(walletPaymentService.findResult(paymentId).map(WalletPaymentResult::from));
+	public ResponseEntity<WalletPaymentResponse> findPayment(@PathVariable UUID paymentId) {
+		return ResponseEntity.of(walletPaymentService.findResult(paymentId).map(WalletPaymentResponse::from));
 	}
 }

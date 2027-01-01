@@ -5,6 +5,6 @@ import java.util.UUID;
 
 import com.digitalwallet.wallet.ledger.enums.TransactionType;
 
-public record WalletTransactionResult(UUID transactionId, TransactionType transactionType,
+public record WalletTransactionResponse(UUID transactionId, TransactionType transactionType,
 		BigDecimal amount, BigDecimal balanceAfter, String currency) {
 }

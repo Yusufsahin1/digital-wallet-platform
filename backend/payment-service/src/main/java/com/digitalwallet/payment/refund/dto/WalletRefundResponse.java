@@ -4,7 +4,7 @@ import java.util.UUID;
 
 import com.digitalwallet.payment.refund.enums.RefundStatus;
 
-public record WalletRefundResult(UUID refundId, UUID transactionId, RefundStatus status, String failureReason) {
+public record WalletRefundResponse(UUID refundId, UUID transactionId, RefundStatus status, String failureReason) {
 
 	public void validateFor(UUID expectedRefundId) {
 		boolean valid = expectedRefundId.equals(refundId) && status != null && switch (status) {

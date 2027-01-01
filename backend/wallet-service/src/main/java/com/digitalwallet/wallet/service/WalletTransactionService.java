@@ -4,8 +4,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.UUID;
 
-import com.digitalwallet.wallet.dto.WalletTransactionHistory;
-import com.digitalwallet.wallet.dto.WalletTransactionResult;
+import com.digitalwallet.wallet.dto.WalletTransactionHistoryResponse;
+import com.digitalwallet.wallet.dto.WalletTransactionResponse;
 import com.digitalwallet.wallet.entity.Wallet;
 import com.digitalwallet.wallet.entity.WalletReceipt;
 import com.digitalwallet.wallet.exception.IdempotencyConflictException;
@@ -39,21 +39,21 @@ public class WalletTransactionService {
 	}
 
 	@Transactional(readOnly = true)
-	public WalletTransactionHistory history(UUID userId, int page, int size) {
+	public WalletTransactionHistoryResponse history(UUID userId, int page, int size) {
 		Wallet wallet = walletRepository.findByUserId(userId).orElseThrow(WalletNotFoundException::new);
 		var entries = ledgerTransactionRepository.findHistory(wallet.getId(), PageRequest.of(page, size));
-		return new WalletTransactionHistory(entries.getContent(), page, size, entries.hasNext());
+		return new WalletTransactionHistoryResponse(entries.getContent(), page, size, entries.hasNext());
 	}
 
-	public WalletTransactionResult deposit(UUID userId, UUID idempotencyKey, BigDecimal amount) {
+	public WalletTransactionResponse deposit(UUID userId, UUID idempotencyKey, BigDecimal amount) {
 		return execute(userId, idempotencyKey, amount, TransactionType.DEPOSIT);
 	}
 
-	public WalletTransactionResult withdraw(UUID userId, UUID idempotencyKey, BigDecimal amount) {
+	public WalletTransactionResponse withdraw(UUID userId, UUID idempotencyKey, BigDecimal amount) {
 		return execute(userId, idempotencyKey, amount, TransactionType.WITHDRAWAL);
 	}
 
-	public WalletTransactionResult transfer(UUID userId, UUID key, String recipientWalletNumber, BigDecimal amount) {
+	public WalletTransactionResponse transfer(UUID userId, UUID key, String recipientWalletNumber, BigDecimal amount) {
 		if (key == null) {
 			throw new IllegalArgumentException("Idempotency key is required");
 		}
@@ -78,7 +78,7 @@ public class WalletTransactionService {
 		return saveReceipt(sender, key, transactionId, TransactionType.TRANSFER, amount);
 	}
 
-	private WalletTransactionResult execute(UUID userId, UUID key, BigDecimal amount, TransactionType type) {
+	private WalletTransactionResponse execute(UUID userId, UUID key, BigDecimal amount, TransactionType type) {
 		if (key == null) {
 			throw new IllegalArgumentException("Idempotency key is required");
 		}
@@ -105,20 +105,20 @@ public class WalletTransactionService {
 		return saveReceipt(wallet, key, transactionId, type, amount);
 	}
 
-	private WalletTransactionResult saveReceipt(Wallet wallet, UUID key, UUID transactionId,
+	private WalletTransactionResponse saveReceipt(Wallet wallet, UUID key, UUID transactionId,
 			TransactionType type, BigDecimal amount) {
 		walletReceiptRepository.save(new WalletReceipt(wallet, key, transactionId));
-		return new WalletTransactionResult(transactionId, type, amount.setScale(2, RoundingMode.UNNECESSARY),
+		return new WalletTransactionResponse(transactionId, type, amount.setScale(2, RoundingMode.UNNECESSARY),
 				wallet.getBalance(), wallet.getCurrency());
 	}
 
-	private WalletTransactionResult replay(WalletReceipt receipt, TransactionType type, BigDecimal amount) {
+	private WalletTransactionResponse replay(WalletReceipt receipt, TransactionType type, BigDecimal amount) {
 		LedgerTransaction original = ledgerTransactionRepository.findById(receipt.getTransactionId())
 				.orElseThrow(() -> new IllegalStateException("Missing ledger transaction for wallet receipt"));
 		if (original.getTransactionType() != type || amount == null || original.getAmount().compareTo(amount) != 0) {
 			throw new IdempotencyConflictException();
 		}
-		return new WalletTransactionResult(original.getId(), type, original.getAmount(), receipt.getBalanceAfter(),
+		return new WalletTransactionResponse(original.getId(), type, original.getAmount(), receipt.getBalanceAfter(),
 				original.getCurrency());
 	}
 }

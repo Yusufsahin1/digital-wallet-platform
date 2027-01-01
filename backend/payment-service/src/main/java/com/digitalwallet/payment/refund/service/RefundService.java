@@ -10,7 +10,7 @@ import com.digitalwallet.payment.payment.repository.PaymentRepository;
 import com.digitalwallet.payment.refund.client.WalletRefundClient;
 import com.digitalwallet.payment.refund.dto.RefundSubmission;
 import com.digitalwallet.payment.refund.dto.WalletRefundRequest;
-import com.digitalwallet.payment.refund.dto.WalletRefundResult;
+import com.digitalwallet.payment.refund.dto.WalletRefundResponse;
 import com.digitalwallet.payment.refund.entity.Refund;
 import com.digitalwallet.payment.refund.enums.RefundStatus;
 import com.digitalwallet.payment.refund.repository.RefundRepository;
@@ -52,7 +52,7 @@ public class RefundService {
 		}
 
 		UUID refundId = submission.id();
-		WalletRefundResult result;
+		WalletRefundResponse result;
 		try {
 			result = walletRefundClient.postRefund(new WalletRefundRequest(refundId, paymentId));
 		} catch (RestClientException exception) {
@@ -89,7 +89,7 @@ public class RefundService {
 		return RefundSubmission.from(refund, payment, true);
 	}
 
-	private RefundSubmission settle(UUID paymentId, UUID refundId, WalletRefundResult result) {
+	private RefundSubmission settle(UUID paymentId, UUID refundId, WalletRefundResponse result) {
 		Payment payment = lockPayment(paymentId);
 		Refund refund = refundRepository.findById(refundId).orElseThrow();
 		if (refund.getStatus() == RefundStatus.PENDING) {

@@ -6,7 +6,7 @@ import java.util.UUID;
 import com.digitalwallet.payment.merchant.repository.MerchantRepository;
 import com.digitalwallet.payment.payment.client.WalletPaymentClient;
 import com.digitalwallet.payment.payment.dto.WalletPaymentRequest;
-import com.digitalwallet.payment.payment.dto.WalletPaymentResult;
+import com.digitalwallet.payment.payment.dto.WalletPaymentResponse;
 import com.digitalwallet.payment.payment.entity.Payment;
 import com.digitalwallet.payment.payment.enums.PaymentStatus;
 import com.digitalwallet.payment.payment.repository.PaymentRepository;
@@ -44,7 +44,7 @@ public class WalletPostingService {
 		var request = new WalletPaymentRequest(payment.getId(), payment.getCustomerId(), merchantUserId,
 				payment.getAmount(), payment.getCurrency());
 
-		WalletPaymentResult result;
+		WalletPaymentResponse result;
 		try {
 			result = walletPaymentClient.postPayment(request);
 		} catch (RestClientException exception) {
@@ -62,7 +62,7 @@ public class WalletPostingService {
 		return transactionTemplate.execute(transaction -> settle(paymentId, result));
 	}
 
-	private PaymentStatus settle(UUID paymentId, WalletPaymentResult result) {
+	private PaymentStatus settle(UUID paymentId, WalletPaymentResponse result) {
 		Payment payment = paymentRepository.findForSettlement(paymentId).orElseThrow();
 		if (payment.getStatus() == PaymentStatus.PENDING) {
 			switch (result.status()) {

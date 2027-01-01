@@ -12,8 +12,8 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-import com.digitalwallet.wallet.dto.WalletTransactionHistory;
-import com.digitalwallet.wallet.dto.WalletTransactionResult;
+import com.digitalwallet.wallet.dto.WalletTransactionHistoryResponse;
+import com.digitalwallet.wallet.dto.WalletTransactionResponse;
 import com.digitalwallet.wallet.entity.PaymentOperation;
 import com.digitalwallet.wallet.entity.RefundOperation;
 import com.digitalwallet.wallet.enums.PaymentFailure;
@@ -277,7 +277,7 @@ class WalletSecurityTests {
 		UUID depositKey = UUID.randomUUID();
 		UUID withdrawalKey = UUID.randomUUID();
 		BigDecimal amount = new BigDecimal("100.5");
-		var receipt = new WalletTransactionResult(UUID.randomUUID(), TransactionType.DEPOSIT, amount, amount, "TRY");
+		var receipt = new WalletTransactionResponse(UUID.randomUUID(), TransactionType.DEPOSIT, amount, amount, "TRY");
 		when(walletTransactionService.deposit(owner, depositKey, amount)).thenReturn(receipt);
 		mvc.perform(post(DEPOSITS).header("Authorization", bearer).header("Idempotency-Key", depositKey.toString())
 						.contentType("application/json").content("{\"amount\":100.500}"))
@@ -343,7 +343,7 @@ class WalletSecurityTests {
 		UUID owner = UUID.randomUUID();
 		String bearer = sign(key, c -> c.subject(owner.toString()).claim("role", role));
 		when(walletTransactionService.history(owner, 0, 20))
-				.thenReturn(new WalletTransactionHistory(List.of(), 0, 20, false));
+				.thenReturn(new WalletTransactionHistoryResponse(List.of(), 0, 20, false));
 		mvc.perform(get(HISTORY).header("Authorization", bearer))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty())
 				.andExpect(jsonPath("$.page").value(0)).andExpect(jsonPath("$.size").value(20))

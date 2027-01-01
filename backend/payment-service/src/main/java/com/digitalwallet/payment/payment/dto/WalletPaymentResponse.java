@@ -2,7 +2,7 @@ package com.digitalwallet.payment.payment.dto;
 
 import java.util.UUID;
 
-public record WalletPaymentResult(UUID paymentId, UUID transactionId, Status status, String failureReason) {
+public record WalletPaymentResponse(UUID paymentId, UUID transactionId, Status status, String failureReason) {
 
 	public enum Status {
 		COMPLETED, FAILED

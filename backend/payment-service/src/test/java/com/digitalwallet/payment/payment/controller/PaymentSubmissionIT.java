@@ -9,7 +9,7 @@ import java.util.concurrent.TimeUnit;
 
 import com.digitalwallet.payment.payment.client.WalletPaymentClient;
 import com.digitalwallet.payment.payment.dto.WalletPaymentRequest;
-import com.digitalwallet.payment.payment.dto.WalletPaymentResult;
+import com.digitalwallet.payment.payment.dto.WalletPaymentResponse;
 import com.digitalwallet.payment.payment.repository.PaymentRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -134,7 +134,7 @@ class PaymentSubmissionIT {
 	void returnsDefinitiveFailureAsTheResultOfACreatedPayment() throws Exception {
 		when(walletPaymentClient.postPayment(any())).thenAnswer(invocation -> {
 			WalletPaymentRequest request = invocation.getArgument(0);
-			return new WalletPaymentResult(request.paymentId(), null, WalletPaymentResult.Status.FAILED,
+			return new WalletPaymentResponse(request.paymentId(), null, WalletPaymentResponse.Status.FAILED,
 					"INSUFFICIENT_FUNDS");
 		});
 		submit(BODY).andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("FAILED"))
@@ -167,7 +167,7 @@ class PaymentSubmissionIT {
 			assertThat(request.merchantUserId()).isEqualTo(merchantUser);
 			assertThat(request.amount()).isEqualByComparingTo(BigDecimal.TEN);
 			assertThat(paymentRepository.findById(request.paymentId())).isPresent();
-			return new WalletPaymentResult(request.paymentId(), UUID.randomUUID(), WalletPaymentResult.Status.COMPLETED, null);
+			return new WalletPaymentResponse(request.paymentId(), UUID.randomUUID(), WalletPaymentResponse.Status.COMPLETED, null);
 		});
 	}
 

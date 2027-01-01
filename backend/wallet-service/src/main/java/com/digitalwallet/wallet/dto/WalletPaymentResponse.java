@@ -7,10 +7,10 @@ import com.digitalwallet.wallet.enums.PaymentFailure;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record WalletPaymentResult(UUID paymentId, UUID transactionId, String status, PaymentFailure failureReason) {
+public record WalletPaymentResponse(UUID paymentId, UUID transactionId, String status, PaymentFailure failureReason) {
 
-	public static WalletPaymentResult from(PaymentOperation operation) {
-		return new WalletPaymentResult(operation.getPaymentId(), operation.getTransactionId(),
+	public static WalletPaymentResponse from(PaymentOperation operation) {
+		return new WalletPaymentResponse(operation.getPaymentId(), operation.getTransactionId(),
 				operation.getTransactionId() == null ? "FAILED" : "COMPLETED", operation.getFailureReason());
 	}
 }

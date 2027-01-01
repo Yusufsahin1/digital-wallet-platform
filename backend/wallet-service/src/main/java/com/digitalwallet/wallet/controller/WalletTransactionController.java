@@ -2,9 +2,9 @@ package com.digitalwallet.wallet.controller;
 
 import java.util.UUID;
 
-import com.digitalwallet.wallet.dto.WalletTransactionHistory;
+import com.digitalwallet.wallet.dto.WalletTransactionHistoryResponse;
 import com.digitalwallet.wallet.dto.WalletTransactionRequest;
-import com.digitalwallet.wallet.dto.WalletTransactionResult;
+import com.digitalwallet.wallet.dto.WalletTransactionResponse;
 import com.digitalwallet.wallet.dto.WalletTransferRequest;
 import com.digitalwallet.wallet.exception.InvalidIdempotencyKeyException;
 import com.digitalwallet.wallet.service.WalletTransactionService;
@@ -33,26 +33,26 @@ public class WalletTransactionController {
 	}
 
 	@GetMapping("/transactions")
-	public WalletTransactionHistory history(@AuthenticationPrincipal Jwt jwt,
+	public WalletTransactionHistoryResponse history(@AuthenticationPrincipal Jwt jwt,
 			@RequestParam(defaultValue = "0") @Min(0) @Max(1000000) int page,
 			@RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
 		return walletTransactionService.history(UUID.fromString(jwt.getSubject()), page, size);
 	}
 
 	@PostMapping(path = "/deposits", consumes = MediaType.APPLICATION_JSON_VALUE)
-	public WalletTransactionResult deposit(@AuthenticationPrincipal Jwt jwt,
+	public WalletTransactionResponse deposit(@AuthenticationPrincipal Jwt jwt,
 			@RequestHeader("Idempotency-Key") String key, @Valid @RequestBody WalletTransactionRequest request) {
 		return walletTransactionService.deposit(UUID.fromString(jwt.getSubject()), parseKey(key), request.amount());
 	}
 
 	@PostMapping(path = "/withdrawals", consumes = MediaType.APPLICATION_JSON_VALUE)
-	public WalletTransactionResult withdraw(@AuthenticationPrincipal Jwt jwt,
+	public WalletTransactionResponse withdraw(@AuthenticationPrincipal Jwt jwt,
 			@RequestHeader("Idempotency-Key") String key, @Valid @RequestBody WalletTransactionRequest request) {
 		return walletTransactionService.withdraw(UUID.fromString(jwt.getSubject()), parseKey(key), request.amount());
 	}
 
 	@PostMapping(path = "/transfers", consumes = MediaType.APPLICATION_JSON_VALUE)
-	public WalletTransactionResult transfer(@AuthenticationPrincipal Jwt jwt,
+	public WalletTransactionResponse transfer(@AuthenticationPrincipal Jwt jwt,
 			@RequestHeader("Idempotency-Key") String key, @Valid @RequestBody WalletTransferRequest request) {
 		return walletTransactionService.transfer(UUID.fromString(jwt.getSubject()), parseKey(key),
 				request.recipientWalletNumber(), request.amount());
