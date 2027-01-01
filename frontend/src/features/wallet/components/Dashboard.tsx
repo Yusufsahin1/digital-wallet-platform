@@ -51,7 +51,7 @@ export function Dashboard({ language }: { language: Language }) {
     return () => window.clearTimeout(timer)
   }, [completed])
 
-  function handleComplete(action: CashAction) {
+  function handleComplete(action?: CashAction) {
     setCompleted(action)
     // A replay returns the original receipt, which can predate other transactions.
     void load('read')

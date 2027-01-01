@@ -4,13 +4,14 @@ import type { Language } from '../../auth/copy'
 import { walletCopy } from '../copy'
 import type { CashAction, Wallet } from '../services/walletApi'
 import { CashActions } from './CashActions'
+import { PaymentForm } from '../../payment/components/PaymentForm'
 
 type Props = {
   wallet: Wallet
   language: Language
   hidden: boolean
   toggle: () => void
-  onComplete: (action: CashAction) => void
+  onComplete: (action?: CashAction) => void
 }
 
 export function WalletOverview({ wallet, language, hidden, toggle, onComplete }: Props) {
@@ -65,7 +66,12 @@ export function WalletOverview({ wallet, language, hidden, toggle, onComplete }:
           {feedback === 'copyFailed' && <p role="alert">{text.copyFailed}</p>}
         </div>
       </div>
-      <CashActions wallet={wallet} language={language} onComplete={onComplete} />
+      <div className="quick-actions">
+        <CashActions wallet={wallet} language={language} onComplete={onComplete} />
+        {wallet.walletType === 'CUSTOMER' && (
+          <PaymentForm wallet={wallet} language={language} onComplete={() => onComplete()} />
+        )}
+      </div>
       <div className="wallet-details">
         <h2>{text.details}</h2>
         <dl>

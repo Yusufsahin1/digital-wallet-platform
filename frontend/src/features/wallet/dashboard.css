@@ -34,18 +34,19 @@
 .wallet-overview { column-gap: clamp(32px, 6vw, 84px); row-gap: 18px; }
 .wallet-details { grid-column: 2; grid-row: 1; }
 .quick-actions { display: flex; justify-content: space-evenly; padding-top: 4px; }
-.quick-actions button {
+.quick-actions > button {
   display: flex; flex-direction: column; align-items: center; gap: 8px;
-  min-width: 88px; border-radius: 12px; font-size: 14px; font-weight: 600;
+  flex: 0 1 88px; min-width: 0; border-radius: 12px; font-size: 14px; font-weight: 600;
 }
-.quick-actions svg {
+.quick-actions > button svg {
   box-sizing: content-box; padding: 14px; border-radius: 50%; color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
-.quick-actions button:is(:hover, :focus-visible) svg {
+.quick-actions > button:is(:hover, :focus-visible) svg {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
-.quick-actions button:active svg { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+.quick-actions > button:active svg { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+.quick-actions > .cash-actions { flex: 1; }
 .cash-actions { display: flex; gap: 12px; }
 .cash-actions button {
   display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -61,7 +62,7 @@
 .cash-dialog::backdrop { background: rgb(4 24 19 / 55%); }
 .cash-dialog h2 { font-size: 26px; line-height: 1.2; letter-spacing: -.03em; font-weight: 600; margin-bottom: 26px; }
 .cash-dialog input { font-size: 21px; font-variant-numeric: tabular-nums; }
-#cash-amount { padding-right: 64px; }
+#cash-amount, #payment-amount { padding-right: 64px; }
 .wallet-history { margin-top: clamp(28px, 3.5vh, 40px); }
 .wallet-history h2 { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .wallet-history li {
@@ -128,6 +129,7 @@
   .merchant-nav { order: 1; width: 100%; justify-content: space-between; }
 }
 @media (max-width: 400px) {
+  .quick-actions > button { font-size: 12px; }
   .wallet-history li { gap: 8px; font-size: 14px; }
   .wallet-history li svg { padding: 6px; }
   .wallet-history time { font-size: 12px; }

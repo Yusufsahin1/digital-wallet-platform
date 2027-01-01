@@ -114,7 +114,7 @@ export function CashActions({ wallet, language, onComplete }: Props) {
           <button className="primary" onClick={() => show(pending.action)}>{text.resume}</button>
         </div>
       ) : wallet.status === 'ACTIVE' ? (
-        <div className="quick-actions">
+        <>
           <button type="button" onClick={() => show('deposit')}>
             <Icon name="deposit" size={24} />{text.deposit}
           </button>
@@ -126,7 +126,7 @@ export function CashActions({ wallet, language, onComplete }: Props) {
               <Icon name="transfer" size={24} />{text.transfer}
             </button>
           )}
-        </div>
+        </>
       ) : <p className="hint">{text.inactive}</p>}
       <dialog ref={dialog} className="cash-dialog" aria-labelledby="cash-title"
         onCancel={event => { if (sending.current) event.preventDefault() }}>
