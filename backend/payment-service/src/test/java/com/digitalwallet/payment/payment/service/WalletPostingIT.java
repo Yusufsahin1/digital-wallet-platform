@@ -8,10 +8,12 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -20,6 +22,7 @@ import com.digitalwallet.payment.payment.entity.Payment;
 import com.digitalwallet.payment.payment.enums.PaymentStatus;
 import com.digitalwallet.payment.payment.repository.PaymentRepository;
 import com.digitalwallet.payment.refund.client.WalletRefundClient;
+import com.digitalwallet.payment.refund.dto.RefundSubmission;
 import com.digitalwallet.payment.refund.enums.RefundStatus;
 import com.digitalwallet.payment.refund.repository.RefundRepository;
 import com.digitalwallet.payment.refund.service.RefundService;
@@ -63,6 +66,7 @@ class WalletPostingIT {
 	private static final AtomicReference<Reply> LOOKUP_REPLY = new AtomicReference<>();
 	private static final AtomicReference<Request> REQUEST = new AtomicReference<>();
 	private static final AtomicInteger CALLS = new AtomicInteger();
+	private static volatile CyclicBarrier responseBarrier;
 	private static RSAKey key;
 	private static HttpServer walletServer;
 	private static ExecutorService walletExecutor;
@@ -98,6 +102,19 @@ class WalletPostingIT {
 				String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
 				REQUEST.set(new Request(exchange.getRequestURI().getPath(), exchange.getRequestHeaders().getFirst("Authorization"), body));
 				CALLS.incrementAndGet();
+				// Hold both responses until the initial POST and the reconciliation GET are in flight.
+				CyclicBarrier barrier = responseBarrier;
+				if (barrier != null) {
+					try {
+						barrier.await(5, TimeUnit.SECONDS);
+					} catch (InterruptedException exception) {
+						Thread.currentThread().interrupt();
+						return;
+					} catch (BrokenBarrierException | TimeoutException exception) {
+						exchange.sendResponseHeaders(503, -1);
+						return;
+					}
+				}
 				if (reply.delay()) {
 					try {
 						Thread.sleep(1300);
@@ -149,6 +166,7 @@ class WalletPostingIT {
 
 	@AfterEach
 	void cleanRecords() {
+		responseBarrier = null;
 		jdbc.update("delete from refunds where payment_id=?", paymentId);
 		jdbc.update("delete from payments where id=?", paymentId);
 		jdbc.update("delete from merchants where id=?", merchant);
@@ -157,6 +175,22 @@ class WalletPostingIT {
 
 	private Payment current() {
 		return paymentRepository.findById(paymentId).orElseThrow();
+	}
+
+	@Test
+	void postingAndLookupApplyTheSameWalletResultOnlyOnce() throws Exception {
+		REPLY.set(new Reply(200, completed(paymentId), false));
+		LOOKUP_REPLY.set(REPLY.get());
+		responseBarrier = new CyclicBarrier(2);
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			var post = executor.submit(() -> walletPostingService.post(paymentId));
+			var lookup = executor.submit(() -> walletPostingService.reconcile(paymentId));
+			assertThat(post.get(10, TimeUnit.SECONDS)).isEqualTo(PaymentStatus.COMPLETED);
+			assertThat(lookup.get(10, TimeUnit.SECONDS)).isEqualTo(PaymentStatus.COMPLETED);
+		}
+		assertThat(CALLS.get()).isEqualTo(2);
+		assertThat(current().getWalletTransactionId()).isEqualTo(walletTransaction);
+		assertThat(jdbc.queryForObject("select version from payments where id=?", Long.class, paymentId)).isEqualTo(1L);
 	}
 
 	@Test
@@ -315,6 +349,30 @@ class WalletPostingIT {
 		assertThat(refundService.submit(paymentId, merchantUser, requestKey).id()).isEqualTo(pending.id());
 		assertThatThrownBy(() -> refundService.submit(paymentId, merchantUser, UUID.randomUUID()))
 				.isInstanceOfSatisfying(ResponseStatusException.class, error -> assertThat(error.getStatusCode().value()).isEqualTo(409));
+		assertThat(CALLS.get()).isOne();
+	}
+
+	@Test
+	void concurrentRefundsWithSameKeyShareOneAttemptAndOneWalletCall() throws Exception {
+		completeOriginalPayment();
+		UUID key = UUID.randomUUID();
+		UUID transactionId = UUID.randomUUID();
+		REPLY.set(refundReply(transactionId, false));
+		var start = new CyclicBarrier(2);
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			java.util.concurrent.Callable<RefundSubmission> submit = () -> {
+				start.await(10, TimeUnit.SECONDS);
+				return refundService.submit(paymentId, merchantUser, key);
+			};
+			var first = executor.submit(submit);
+			var second = executor.submit(submit);
+			var a = first.get(15, TimeUnit.SECONDS);
+			var b = second.get(15, TimeUnit.SECONDS);
+			assertThat(a.id()).isEqualTo(b.id());
+			assertThat(List.of(a.created(), b.created())).containsExactlyInAnyOrder(true, false);
+			assertThat(refundRepository.findById(a.id()).orElseThrow().getWalletTransactionId()).isEqualTo(transactionId);
+		}
+		assertThat(current().getStatus()).isEqualTo(PaymentStatus.REFUNDED);
 		assertThat(CALLS.get()).isOne();
 	}
 
