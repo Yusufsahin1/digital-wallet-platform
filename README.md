@@ -181,7 +181,7 @@ Wallet can reverse a successful payment in full using the original customer, mer
 
 Payment calls `POST /internal/v1/refunds` with `paymentId` and `refundId`. Wallet requires the `refunds.write` service scope and reads the original amount from its payment record. A definitive outcome returns HTTP 200 with `COMPLETED` or `FAILED`.
 
-Payment commits a pending refund attempt and marks the payment `REFUND_PENDING` before the Wallet call. It then applies both final states in a separate transaction. A timeout preserves both pending states. A definitive rejection returns the payment to `COMPLETED` so the merchant can retry with a new key. The merchant-facing refund API is planned for 6.6.3.
+Payment commits a pending refund attempt and marks the payment `REFUND_PENDING` before the Wallet call. It then applies both final states in a separate transaction. A timeout preserves both pending states. A definitive rejection returns the payment to `COMPLETED` so the merchant can retry with a new key.
 
 ### Wallet tests
 
@@ -274,6 +274,32 @@ Replace the example code with the approved merchant's code. Payment identifies t
 
 Repeat the exact POST with the same key to read the same payment's latest status. A repeat submission never starts another Wallet call. Use a new key only for a new payment, including a new attempt after a definitive refusal. A pending payment can remain unresolved after a timeout or process restart. Automatic reconciliation is planned for 6.7.
 
+### Full refunds
+
+Log in as the merchant who received the payment. Copy the payment ID from the completed payment response. Submit an empty POST body with a UUID idempotency key.
+
+```powershell
+$paymentId = Read-Host 'Completed payment ID'
+$refunds = "http://127.0.0.1:8080/api/v1/payments/$paymentId/refunds"
+$headers = @{
+    Authorization = "Bearer $($login.accessToken)"
+    'Idempotency-Key' = [guid]::NewGuid().ToString()
+}
+Invoke-RestMethod -Method Post -Uri $refunds -Headers $headers
+```
+
+| HTTP status | Meaning |
+| --- | --- |
+| 201 | Created an attempt with a definitive `COMPLETED` or `FAILED` result. |
+| 200 | Returned the existing definitive outcome for the same key. |
+| 202 | The existing or newly created attempt is `PENDING`. |
+| 400 | Invalid payment ID or key, or a nonempty request body. |
+| 403 | The caller lacks the merchant role. |
+| 404 | The payment is absent or belongs to another merchant. |
+| 409 | The payment cannot start another refund, including while a refund is pending or after a successful refund. |
+
+An attempt can fail if the merchant balance is insufficient or the refund would raise the customer's balance above TRY 250,000.00. After resolving the issue, use a new key. A replay with the old key returns the stored refusal. A successful full refund leaves a separate REFUND entry in each wallet. The original payment remains visible and its status becomes `REFUNDED`.
+
 ### Payment model
 
 Flyway V2 adds `payments`. The model accepts TRY 0.01 through 50,000.00 and rejects fractional kuruş without rounding. A customer can use each idempotency key once. Each payment has a stable UUID, and a successful Wallet transaction can settle only one payment. A version column protects against stale JPA updates.
@@ -286,7 +312,7 @@ Flyway V2 adds `payments`. The model accepts TRY 0.01 through 50,000.00 and reje
 | REFUND_PENDING | Refund succeeded | REFUNDED |
 | REFUND_PENDING | Refund definitively failed | COMPLETED |
 
-A timeout leaves the operation pending until its outcome is known. Refund transitions preserve the original Wallet transaction ID. The entity enforces transitions and database checks enforce valid field combinations. Refund operations and automatic reconciliation are still pending.
+A timeout leaves the operation pending until its outcome is known. Refund transitions preserve the original Wallet transaction ID. The entity enforces transitions and database checks enforce valid field combinations. Automatic reconciliation is planned for 6.7.
 
 ### Payment Service checks
 

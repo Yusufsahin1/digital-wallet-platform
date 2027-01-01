@@ -109,6 +109,18 @@ class ApiGatewayApplicationTests {
 		assertThat(send("GET", path, token).statusCode()).isEqualTo(404);
 	}
 
+	@Test
+	void forwardsOnlyAuthenticatedRefundPosts() throws Exception {
+		String path = "/api/v1/payments/" + UUID.randomUUID() + "/refunds";
+		var merchant = sign(signingKey, claims -> claims.claim("role", "MERCHANT"));
+		var refresh = sign(signingKey, claims -> claims.claim("token_use", "refresh"));
+		assertThat(send("POST", path, null).statusCode()).isEqualTo(401);
+		assertThat(send("POST", path, refresh).statusCode()).isEqualTo(401);
+		assertThat(send("POST", path, merchant).statusCode()).isEqualTo(204);
+		assertThat(send("GET", path, merchant).statusCode()).isEqualTo(404);
+		assertThat(send("POST", "/internal/v1/refunds", merchant).statusCode()).isEqualTo(404);
+	}
+
 	private static HttpServer startPayment() {
 		try {
 			var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);

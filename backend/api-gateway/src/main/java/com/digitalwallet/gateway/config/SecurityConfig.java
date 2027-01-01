@@ -63,6 +63,7 @@ public class SecurityConfig {
 						ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/v1/wallets",
 								"/api/v1/wallets/me/deposits", "/api/v1/wallets/me/withdrawals",
 								"/api/v1/wallets/me/transfers", "/api/v1/merchant-applications", "/api/v1/payments",
+								"/api/v1/payments/{paymentId}/refunds",
 								"/api/v1/admin/merchant-applications/{id}/approve",
 								"/api/v1/admin/merchant-applications/{id}/reject")))
 				.authorizeExchange(auth -> auth.anyExchange().authenticated())

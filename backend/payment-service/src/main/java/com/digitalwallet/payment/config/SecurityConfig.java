@@ -66,6 +66,7 @@ public class SecurityConfig {
 						.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 						.requestMatchers(HttpMethod.OPTIONS, "/api/v1/merchant-applications").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/v1/payments").hasRole("CUSTOMER")
+						.requestMatchers(HttpMethod.POST, "/api/v1/payments/{paymentId}/refunds").hasRole("MERCHANT")
 						.requestMatchers(HttpMethod.POST, "/api/v1/merchant-applications").hasRole("MERCHANT")
 						.requestMatchers(HttpMethod.GET, "/api/v1/merchant-applications/me").hasRole("MERCHANT")
 						.requestMatchers(HttpMethod.GET, "/api/v1/admin/merchant-applications").hasRole("ADMIN")
