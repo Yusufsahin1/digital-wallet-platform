@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;
@@ -36,17 +37,22 @@ public class WalletPostingService {
 
 	@Transactional(propagation = Propagation.NEVER)
 	public PaymentStatus post(UUID paymentId) {
+		return resolve(paymentId, false);
+	}
+
+	@Transactional(propagation = Propagation.NEVER)
+	public PaymentStatus reconcile(UUID paymentId) {
+		return resolve(paymentId, true);
+	}
+
+	private PaymentStatus resolve(UUID paymentId, boolean lookupFirst) {
 		Payment payment = paymentRepository.findById(paymentId).orElseThrow();
 		if (payment.getStatus() != PaymentStatus.PENDING) {
 			return payment.getStatus();
 		}
-		UUID merchantUserId = merchantRepository.findUserIdById(payment.getMerchantId()).orElseThrow();
-		var request = new WalletPaymentRequest(payment.getId(), payment.getCustomerId(), merchantUserId,
-				payment.getAmount(), payment.getCurrency());
-
 		WalletPaymentResponse result;
 		try {
-			result = walletPaymentClient.postPayment(request);
+			result = lookupFirst ? lookupOrPost(payment) : postToWallet(payment);
 		} catch (RestClientException exception) {
 			if (!(exception instanceof ResourceAccessException || exception instanceof HttpServerErrorException)
 					&& !exception.contains(IOException.class)) {
@@ -60,6 +66,20 @@ public class WalletPostingService {
 		}
 		result.validateFor(paymentId);
 		return transactionTemplate.execute(transaction -> settle(paymentId, result));
+	}
+
+	private WalletPaymentResponse lookupOrPost(Payment payment) {
+		try {
+			return walletPaymentClient.findPayment(payment.getId());
+		} catch (HttpClientErrorException.NotFound missing) {
+			return postToWallet(payment);
+		}
+	}
+
+	private WalletPaymentResponse postToWallet(Payment payment) {
+		UUID merchantUserId = merchantRepository.findUserIdById(payment.getMerchantId()).orElseThrow();
+		return walletPaymentClient.postPayment(new WalletPaymentRequest(payment.getId(), payment.getCustomerId(),
+				merchantUserId, payment.getAmount(), payment.getCurrency()));
 	}
 
 	private PaymentStatus settle(UUID paymentId, WalletPaymentResponse result) {

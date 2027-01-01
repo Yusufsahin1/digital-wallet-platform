@@ -173,7 +173,7 @@ docker compose up -d --build --wait
 
 Compose gives the private key to Payment and the public key to Wallet. Both values can also come from the local, Git-ignored `.env` file. Leave them empty to run the existing user and merchant features without Payment-to-Wallet calls. Recreate both services when replacing the pair.
 
-Payment resolves `wallet-service` through Eureka and Spring Cloud LoadBalancer. Its RestClient connect and read timeouts default to two and five seconds. Override `WALLET_CONNECT_TIMEOUT` and `WALLET_READ_TIMEOUT` for local testing. Payment uses the stored payment ID, releases its database connection before HTTP, and opens a short transaction to apply a definitive result. A timeout or Wallet 5xx leaves the payment pending. Customer-facing payment submission is planned for 6.5.
+Payment resolves `wallet-service` through Eureka and Spring Cloud LoadBalancer. Its RestClient connect and read timeouts default to two and five seconds. Override `WALLET_CONNECT_TIMEOUT` and `WALLET_READ_TIMEOUT` for local testing. Payment uses the stored payment ID, releases its database connection before HTTP, and opens a short transaction to apply a definitive result. A timeout or Wallet 5xx leaves the payment pending.
 
 ### Wallet full refund posting
 
@@ -314,7 +314,9 @@ Flyway V2 adds `payments`. The model accepts TRY 0.01 through 50,000.00 and reje
 | REFUND_PENDING | Refund succeeded | REFUNDED |
 | REFUND_PENDING | Refund definitively failed | COMPLETED |
 
-A timeout leaves the operation pending until its outcome is known. Refund transitions preserve the original Wallet transaction ID. The entity enforces transitions and database checks enforce valid field combinations. Automatic reconciliation is planned for 6.7.
+A timeout leaves the operation pending until its outcome is known. Refund transitions preserve the original Wallet transaction ID. The entity enforces transitions and database checks enforce valid field combinations.
+
+Payment can reconcile a single pending payment or refund internally. It queries Wallet first and only resubmits the original request with the same IDs after a lookup returns 404. A timeout or 5xx leaves the operation pending. The scheduler is planned for 6.7.3. Replaying a public request only reads the current state.
 
 ### Payment Service checks
 

@@ -60,6 +60,7 @@ class WalletPostingIT {
 	}
 
 	private static final AtomicReference<Reply> REPLY = new AtomicReference<>();
+	private static final AtomicReference<Reply> LOOKUP_REPLY = new AtomicReference<>();
 	private static final AtomicReference<Request> REQUEST = new AtomicReference<>();
 	private static final AtomicInteger CALLS = new AtomicInteger();
 	private static RSAKey key;
@@ -91,7 +92,8 @@ class WalletPostingIT {
 		walletExecutor = Executors.newVirtualThreadPerTaskExecutor();
 		walletServer.setExecutor(walletExecutor);
 		walletServer.createContext("/internal/v1/", exchange -> {
-			Reply reply = REPLY.get();
+			Reply lookup = LOOKUP_REPLY.get();
+			Reply reply = lookup != null && "GET".equals(exchange.getRequestMethod()) ? lookup : REPLY.get();
 			try (exchange) {
 				String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
 				REQUEST.set(new Request(exchange.getRequestURI().getPath(), exchange.getRequestHeaders().getFirst("Authorization"), body));
@@ -132,6 +134,7 @@ class WalletPostingIT {
 	@BeforeEach
 	void createPayment() {
 		CALLS.set(0);
+		LOOKUP_REPLY.set(null);
 		REQUEST.set(null);
 		jdbc.update("""
 				insert into merchant_applications (id,user_id,business_name,business_description,status,reviewed_by,reviewed_at)
@@ -154,6 +157,102 @@ class WalletPostingIT {
 
 	private Payment current() {
 		return paymentRepository.findById(paymentId).orElseThrow();
+	}
+
+	@Test
+	void reconcilesStoredPaymentWithoutRepostingOrRecheckingFinalState() throws Exception {
+		LOOKUP_REPLY.set(new Reply(200, completed(paymentId), false));
+		assertThat(walletPostingService.reconcile(paymentId)).isEqualTo(PaymentStatus.COMPLETED);
+		assertThat(current().getWalletTransactionId()).isEqualTo(walletTransaction);
+		assertToken("payments.read");
+		assertThat(walletPostingService.reconcile(paymentId)).isEqualTo(PaymentStatus.COMPLETED);
+		assertThat(CALLS.get()).isOne();
+	}
+
+	@Test
+	void missingPaymentIsPostedOnceWithOriginalDetails() throws Exception {
+		LOOKUP_REPLY.set(new Reply(404, "", false));
+		REPLY.set(new Reply(200, completed(paymentId), false));
+		assertThat(walletPostingService.reconcile(paymentId)).isEqualTo(PaymentStatus.COMPLETED);
+		assertThat(CALLS.get()).isEqualTo(2);
+		assertToken("payments.write");
+		var body = objectMapper.readTree(REQUEST.get().body());
+		assertThat(body.path("paymentId").asText()).isEqualTo(paymentId.toString());
+		assertThat(body.path("customerId").asText()).isEqualTo(customer.toString());
+		assertThat(body.path("merchantUserId").asText()).isEqualTo(merchantUser.toString());
+		assertThat(body.path("amount").decimalValue()).isEqualByComparingTo("10.00");
+	}
+
+	@Test
+	void uncertainOrInvalidLookupCannotTriggerPostingOrSettlePayment() {
+		LOOKUP_REPLY.set(new Reply(200, completed(paymentId), true));
+		assertThat(walletPostingService.reconcile(paymentId)).isEqualTo(PaymentStatus.PENDING);
+		LOOKUP_REPLY.set(new Reply(503, "{}", false));
+		assertThat(walletPostingService.reconcile(paymentId)).isEqualTo(PaymentStatus.PENDING);
+		LOOKUP_REPLY.set(new Reply(403, "{}", false));
+		assertThatThrownBy(() -> walletPostingService.reconcile(paymentId))
+				.isInstanceOf(HttpClientErrorException.Forbidden.class);
+		LOOKUP_REPLY.set(new Reply(200, completed(UUID.randomUUID()), false));
+		assertThatThrownBy(() -> walletPostingService.reconcile(paymentId)).isInstanceOf(IllegalStateException.class);
+		assertThat(current().getStatus()).isEqualTo(PaymentStatus.PENDING);
+		assertThat(CALLS.get()).isEqualTo(4);
+	}
+
+	private UUID pendingRefund() {
+		completeOriginalPayment();
+		REPLY.set(new Reply(503, "{}", false));
+		return refundService.submit(paymentId, merchantUser, UUID.randomUUID()).id();
+	}
+
+	@Test
+	void missingRefundReusesBothIdsAndLeavesUncertainRetryPending() throws Exception {
+		UUID refundId = pendingRefund();
+		LOOKUP_REPLY.set(new Reply(404, "", false));
+		assertThat(refundService.reconcile(refundId)).isEqualTo(RefundStatus.PENDING);
+		assertThat(current().getStatus()).isEqualTo(PaymentStatus.REFUND_PENDING);
+		assertThat(CALLS.get()).isEqualTo(3);
+		assertToken("refunds.write");
+		var body = objectMapper.readTree(REQUEST.get().body());
+		assertThat(body.path("refundId").asText()).isEqualTo(refundId.toString());
+		assertThat(body.path("paymentId").asText()).isEqualTo(paymentId.toString());
+	}
+
+	@Test
+	void storedRejectionRestoresPaymentAndOldLookupCannotAffectNewAttempt() {
+		UUID refundId = pendingRefund();
+		LOOKUP_REPLY.set(new Reply(200, """
+				{"refundId":"%s","status":"FAILED","failureReason":"INSUFFICIENT_FUNDS"}
+				""".formatted(refundId), false));
+		assertThat(refundService.reconcile(refundId)).isEqualTo(RefundStatus.FAILED);
+		assertThat(current().getStatus()).isEqualTo(PaymentStatus.COMPLETED);
+		var next = refundService.submit(paymentId, merchantUser, UUID.randomUUID());
+		assertThat(next.id()).isNotEqualTo(refundId);
+		assertThat(refundService.reconcile(refundId)).isEqualTo(RefundStatus.FAILED);
+		assertThat(current().getStatus()).isEqualTo(PaymentStatus.REFUND_PENDING);
+		assertThat(CALLS.get()).isEqualTo(3);
+	}
+
+	@Test
+	void competingRefundLookupsSettleBothRecordsOnce() throws Exception {
+		UUID refundId = pendingRefund();
+		UUID transactionId = UUID.randomUUID();
+		LOOKUP_REPLY.set(new Reply(200, """
+				{"refundId":"%s","status":"COMPLETED","transactionId":"%s"}
+				""".formatted(refundId, transactionId), false));
+		var start = new CyclicBarrier(2);
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			java.util.concurrent.Callable<RefundStatus> reconcile = () -> {
+				start.await(10, TimeUnit.SECONDS);
+				return refundService.reconcile(refundId);
+			};
+			var first = executor.submit(reconcile);
+			var second = executor.submit(reconcile);
+			assertThat(first.get(15, TimeUnit.SECONDS)).isEqualTo(RefundStatus.COMPLETED);
+			assertThat(second.get(15, TimeUnit.SECONDS)).isEqualTo(RefundStatus.COMPLETED);
+		}
+		assertThat(current().getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+		assertThat(refundRepository.findById(refundId).orElseThrow().getWalletTransactionId()).isEqualTo(transactionId);
+		assertToken("refunds.read");
 	}
 
 	@Test
@@ -321,6 +420,10 @@ class WalletPostingIT {
 
 	@Test
 	void rejectsPostingInsideAnOpenTransaction() {
+		assertThatThrownBy(() -> transactionTemplate.execute(status -> walletPostingService.reconcile(paymentId)))
+				.isInstanceOf(IllegalTransactionStateException.class);
+		assertThatThrownBy(() -> transactionTemplate.execute(status -> refundService.reconcile(UUID.randomUUID())))
+				.isInstanceOf(IllegalTransactionStateException.class);
 		assertThatThrownBy(() -> transactionTemplate.execute(status -> walletPostingService.post(paymentId)))
 				.isInstanceOf(IllegalTransactionStateException.class);
 		assertThat(CALLS.get()).isZero();

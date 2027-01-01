@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;
@@ -51,10 +52,24 @@ public class RefundService {
 			return submission;
 		}
 
-		UUID refundId = submission.id();
+		return resolve(new WalletRefundRequest(submission.id(), paymentId), false);
+	}
+
+	@Transactional(propagation = Propagation.NEVER)
+	public RefundStatus reconcile(UUID refundId) {
+		Refund refund = refundRepository.findById(refundId).orElseThrow();
+		if (refund.getStatus() != RefundStatus.PENDING) {
+			return refund.getStatus();
+		}
+		return resolve(new WalletRefundRequest(refundId, refund.getPaymentId()), true).status();
+	}
+
+	private RefundSubmission resolve(WalletRefundRequest request, boolean lookupFirst) {
+		UUID refundId = request.refundId();
+		UUID paymentId = request.paymentId();
 		WalletRefundResponse result;
 		try {
-			result = walletRefundClient.postRefund(new WalletRefundRequest(refundId, paymentId));
+			result = lookupFirst ? lookupOrPost(request) : walletRefundClient.postRefund(request);
 		} catch (RestClientException exception) {
 			if (!(exception instanceof ResourceAccessException || exception instanceof HttpServerErrorException)
 					&& !exception.contains(IOException.class)) {
@@ -63,13 +78,21 @@ public class RefundService {
 			// Wallet may have committed before losing the reply.
 			Refund current = refundRepository.findById(refundId).orElseThrow();
 			Payment payment = paymentRepository.findById(paymentId).orElseThrow();
-			return RefundSubmission.from(current, payment, true);
+			return RefundSubmission.from(current, payment, !lookupFirst);
 		}
 		if (result == null) {
 			throw new IllegalStateException("Missing Wallet refund result");
 		}
 		result.validateFor(refundId);
-		return transactionTemplate.execute(transaction -> settle(paymentId, refundId, result));
+		return transactionTemplate.execute(transaction -> settle(paymentId, refundId, result, !lookupFirst));
+	}
+
+	private WalletRefundResponse lookupOrPost(WalletRefundRequest request) {
+		try {
+			return walletRefundClient.findRefund(request.refundId());
+		} catch (HttpClientErrorException.NotFound missing) {
+			return walletRefundClient.postRefund(request);
+		}
 	}
 
 	private RefundSubmission begin(UUID paymentId, UUID merchantUserId, UUID idempotencyKey) {
@@ -89,7 +112,7 @@ public class RefundService {
 		return RefundSubmission.from(refund, payment, true);
 	}
 
-	private RefundSubmission settle(UUID paymentId, UUID refundId, WalletRefundResponse result) {
+	private RefundSubmission settle(UUID paymentId, UUID refundId, WalletRefundResponse result, boolean created) {
 		Payment payment = lockPayment(paymentId);
 		Refund refund = refundRepository.findById(refundId).orElseThrow();
 		if (refund.getStatus() == RefundStatus.PENDING) {
@@ -101,7 +124,7 @@ public class RefundService {
 				payment.failRefund();
 			}
 		}
-		return RefundSubmission.from(refund, payment, true);
+		return RefundSubmission.from(refund, payment, created);
 	}
 
 	private Payment lockPayment(UUID paymentId) {
