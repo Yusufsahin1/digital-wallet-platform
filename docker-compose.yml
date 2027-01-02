@@ -105,6 +105,44 @@ services:
       retries: 12
       start_period: 30s
 
+  kafka:
+    image: apache/kafka:4.3.2
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_LOG_RETENTION_HOURS: "168"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    post_start:
+      - command:
+          - /bin/sh
+          - -ec
+          - |
+            for topic in wallet.financial-events.v1 wallet.financial-events.v1.DLT; do
+              /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 \
+                --create --if-not-exists --topic "$$topic" --partitions 3 --replication-factor 1
+            done
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - |
+          topics=$$(/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list) &&
+          echo "$$topics" | grep -Fxq wallet.financial-events.v1 &&
+          echo "$$topics" | grep -Fxq wallet.financial-events.v1.DLT
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+      start_interval: 5s
+
   postgres:
     image: postgres:18
     environment:
@@ -127,4 +165,5 @@ services:
 
 volumes:
   identity-keys:
+  kafka-data:
   postgres-data:

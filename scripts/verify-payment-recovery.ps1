@@ -1,4 +1,4 @@
-# Run with Windows PowerShell 5.1+, Node.js and Docker Compose 2.24.4+.
+# Run with Windows PowerShell 5.1+, Node.js and Docker Compose 2.30.0+.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $project = 'recovery-' + [guid]::NewGuid().ToString('N')

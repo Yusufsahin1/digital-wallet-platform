@@ -46,6 +46,8 @@ Run `npm run build` in `frontend` to check TypeScript and produce a build in `di
 
 ## Run with Docker Compose
 
+Use Docker Compose 2.30.0 or newer for the Kafka topic setup hook.
+
 Copy `.env.example` to `.env` and set a different development password for each of the five password variables. Git ignores `.env`. With Docker Engine running, start the stack from the repository root.
 
 ```powershell
@@ -62,6 +64,21 @@ Use the [registration example](#customer-registration) through port 8080. Compos
 docker compose ps
 docker compose down
 ```
+
+## Apache Kafka
+
+The local stack runs Apache Kafka 4.3.2 in single-node KRaft mode. The broker and controller share one process. Clients inside Compose use `kafka:9092` over plaintext. No Kafka port is published to the host. This development setup has no replica on another node.
+
+Start Kafka alone and inspect the topics from PowerShell at the repository root.
+
+```powershell
+docker compose up -d --wait kafka
+docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --describe --exclude-internal
+```
+
+The Compose startup hook creates `wallet.financial-events.v1` and its dead letter topic `wallet.financial-events.v1.DLT` with three partitions each and replication factor one. It leaves existing topics unchanged. Automatic topic creation is disabled. The health check waits until the broker lists both topics. Each partition should report leader 1.
+
+The `kafka-data` volume keeps messages, KRaft metadata and committed consumer offsets across container replacement. The broker uses a seven-day log retention policy. The financial topics are reserved for application events. No application publishes or consumes them yet.
 
 ## Wallet Service
 
@@ -356,7 +373,7 @@ Before calling Wallet, Payment reserves the next check in PostgreSQL. If the ope
 
 ### Verify payment and refund recovery
 
-Run this check from the repository root with Windows PowerShell 5.1, Node.js and Docker Compose 2.24.4 or newer.
+Run this check from the repository root with Windows PowerShell 5.1, Node.js and Docker Compose 2.30.0 or newer.
 
 ```powershell
 .\scripts\verify-payment-recovery.ps1
