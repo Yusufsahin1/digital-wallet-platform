@@ -1,6 +1,7 @@
 package com.digitalwallet.wallet.service;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -20,6 +21,7 @@ import com.digitalwallet.wallet.exception.InvalidAmountException;
 import com.digitalwallet.wallet.exception.InvalidTransferException;
 import com.digitalwallet.wallet.exception.WalletNotFoundException;
 import com.digitalwallet.wallet.ledger.enums.TransactionType;
+import com.digitalwallet.wallet.outbox.FinancialEvent;
 import com.digitalwallet.wallet.repository.WalletRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterAll;
@@ -28,10 +30,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
 
 import static java.util.concurrent.Executors.newFixedThreadPool;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -64,9 +68,65 @@ class WalletTransactionServiceIT {
 	@Autowired private TransactionTemplate transaction;
 	@Autowired private EntityManager entityManager;
 	@Autowired private JdbcTemplate jdbc;
+	@Autowired private ObjectMapper objectMapper;
 
 	private final UUID owner = UUID.randomUUID();
 	private final UUID key = UUID.randomUUID();
+
+	@Test
+	void recordsVersionedEventsWithUserIdsInFundsDirection() {
+		UUID recipient = UUID.randomUUID();
+		UUID merchant = UUID.randomUUID();
+		walletService.openWallet(owner, WalletType.CUSTOMER);
+		String number = walletService.openWallet(recipient, WalletType.CUSTOMER).walletNumber();
+		walletService.openWallet(merchant, WalletType.MERCHANT);
+
+		var deposit = service.deposit(owner, key, BigDecimal.TEN);
+		assertEvent(deposit.transactionId(), "MoneyDeposited", "10.00", null, owner, null, null);
+		var withdrawal = service.withdraw(owner, UUID.randomUUID(), new BigDecimal("1.500"));
+		assertEvent(withdrawal.transactionId(), "MoneyWithdrawn", "1.50", owner, null, null, null);
+		var transfer = service.transfer(owner, UUID.randomUUID(), number, new BigDecimal("0.01"));
+		assertEvent(transfer.transactionId(), "TransferCompleted", "0.01", owner, recipient, null, null);
+		UUID paymentId = UUID.randomUUID();
+		var payment = walletPaymentService.process(paymentId, owner, merchant, BigDecimal.ONE, "TRY");
+		assertEvent(payment.getTransactionId(), "PaymentPosted", "1.00", owner, merchant, paymentId, null);
+		UUID refundId = UUID.randomUUID();
+		var refund = walletRefundService.process(refundId, paymentId);
+		walletRefundService.process(refundId, paymentId);
+		assertEvent(refund.getTransactionId(), "RefundPosted", "1.00", merchant, owner, paymentId, refundId);
+	}
+
+	private void assertEvent(UUID transactionId, String type, String amount, UUID source, UUID destination,
+			UUID paymentId, UUID refundId) {
+		var row = jdbc.queryForMap("""
+				SELECT id, event_type, partition_key, payload::text AS body FROM outbox_events
+				WHERE transaction_id = ? AND published_at IS NULL AND attempt_count = 0
+				""", transactionId);
+		assertThat(row.get("event_type")).isEqualTo(type);
+		assertThat(row.get("partition_key")).isEqualTo(paymentId == null ? transactionId : paymentId);
+		String body = (String) row.get("body");
+		assertThat(objectMapper.readTree(body).get("amount").isString()).isTrue();
+		var event = objectMapper.readValue(body, FinancialEvent.class);
+		assertThat(event.occurredAt()).isBetween(Instant.EPOCH, Instant.now());
+		assertThat(event).isEqualTo(new FinancialEvent((UUID) row.get("id"), type, 1, event.occurredAt(),
+				transactionId, amount, "TRY", source, destination, paymentId, refundId));
+	}
+
+	@Test
+	void outboxFailureRollsBackDepositAndAllowsSameKeyRetry() {
+		walletService.openWallet(owner, WalletType.CUSTOMER);
+		jdbc.execute("ALTER TABLE outbox_events ADD CONSTRAINT reject_test_event CHECK (false) NOT VALID");
+		try {
+			assertThatThrownBy(() -> service.deposit(owner, key, BigDecimal.TEN))
+					.isInstanceOf(DataIntegrityViolationException.class)
+					.hasStackTraceContaining("reject_test_event");
+			assertState("0", 0);
+		} finally {
+			jdbc.execute("ALTER TABLE outbox_events DROP CONSTRAINT reject_test_event");
+		}
+		service.deposit(owner, key, BigDecimal.TEN);
+		assertState("10", 1);
+	}
 
 	@Test
 	void refundAtBalanceCapIsDurableAndNewAttemptCanSucceed() {
@@ -81,6 +141,8 @@ class WalletTransactionServiceIT {
 		UUID failedId = UUID.randomUUID();
 		assertThat(walletRefundService.process(failedId, key).getFailureReason())
 				.isEqualTo(PaymentFailure.BALANCE_LIMIT_EXCEEDED);
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_events WHERE partition_key = ?",
+				Integer.class, key)).isOne();
 		assertThat(walletService.current(merchant).balance()).isEqualByComparingTo("2");
 
 		service.withdraw(owner, UUID.randomUUID(), new BigDecimal("2"));
@@ -220,6 +282,8 @@ class WalletTransactionServiceIT {
 				.isEqualTo(PaymentFailure.WALLET_NOT_FOUND);
 		assertThat(walletPaymentService.process(unfunded, owner, merchant, BigDecimal.ONE, "TRY").getFailureReason())
 				.isEqualTo(PaymentFailure.INSUFFICIENT_FUNDS);
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_events WHERE partition_key IN (?, ?)",
+				Integer.class, key, unfunded)).isZero();
 		assertThat(walletService.current(merchant).balance()).isEqualByComparingTo("0.00");
 	}
 
@@ -263,6 +327,8 @@ class WalletTransactionServiceIT {
 		}
 		assertThat(walletService.current(owner).balance()).isEqualByComparingTo("9.00");
 		assertThat(walletService.current(merchant).balance()).isEqualByComparingTo("1.00");
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_events WHERE partition_key = ?",
+				Integer.class, key)).isOne();
 	}
 
 	@Test
@@ -427,6 +493,8 @@ class WalletTransactionServiceIT {
 		});
 		assertState("0.00", 0);
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM ledger_transactions WHERE id = ?", Integer.class, id))
+				.isZero();
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_events WHERE transaction_id = ?", Integer.class, id))
 				.isZero();
 		assertThat(service.deposit(owner, key, BigDecimal.TEN).transactionId()).isNotEqualTo(id);
 		assertState("10.00", 1);
@@ -654,6 +722,10 @@ class WalletTransactionServiceIT {
 		assertThat(wallet.balance()).isEqualByComparingTo(balance);
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM wallet_receipts WHERE wallet_id = ?",
 				Integer.class, walletId)).isEqualTo(receipts);
+		assertThat(jdbc.queryForObject("""
+				SELECT count(*) FROM outbox_events o JOIN ledger_entries e ON e.transaction_id = o.transaction_id
+				JOIN ledger_accounts a ON a.id = e.account_id WHERE a.wallet_id = ?
+				""", Integer.class, walletId)).isEqualTo(entries);
 		assertThat(jdbc.queryForObject("""
 				SELECT count(*) FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
 				WHERE a.wallet_id = ?

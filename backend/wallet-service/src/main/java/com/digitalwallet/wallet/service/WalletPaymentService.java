@@ -14,6 +14,8 @@ import com.digitalwallet.wallet.exception.InactiveWalletException;
 import com.digitalwallet.wallet.exception.InsufficientBalanceException;
 import com.digitalwallet.wallet.exception.InvalidTransferException;
 import com.digitalwallet.wallet.ledger.service.LedgerService;
+import com.digitalwallet.wallet.outbox.FinancialEvent;
+import com.digitalwallet.wallet.outbox.repository.OutboxEventRepository;
 import com.digitalwallet.wallet.repository.PaymentOperationRepository;
 import com.digitalwallet.wallet.repository.WalletRepository;
 import org.springframework.stereotype.Service;
@@ -26,12 +28,15 @@ public class WalletPaymentService {
 	private final PaymentOperationRepository paymentOperationRepository;
 	private final WalletRepository walletRepository;
 	private final LedgerService ledgerService;
+	private final OutboxEventRepository outboxEventRepository;
 
 	public WalletPaymentService(PaymentOperationRepository paymentOperationRepository,
-			WalletRepository walletRepository, LedgerService ledgerService) {
+			WalletRepository walletRepository, LedgerService ledgerService,
+			OutboxEventRepository outboxEventRepository) {
 		this.paymentOperationRepository = paymentOperationRepository;
 		this.walletRepository = walletRepository;
 		this.ledgerService = ledgerService;
+		this.outboxEventRepository = outboxEventRepository;
 	}
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)
@@ -59,9 +64,12 @@ public class WalletPaymentService {
 		Wallet customer = locked.stream().filter(wallet -> wallet.getUserId().equals(customerId)).findFirst().orElse(null);
 		Wallet merchant = locked.stream().filter(wallet -> wallet.getUserId().equals(merchantUserId)).findFirst().orElse(null);
 		PaymentFailure failure = moveFunds(customer, merchant, value);
-		UUID transactionId = failure == null
-				? ledgerService.recordPayment(customer.getId(), merchant.getId(), value)
-				: null;
+		UUID transactionId = null;
+		if (failure == null) {
+			transactionId = ledgerService.recordPayment(customer.getId(), merchant.getId(), value);
+			outboxEventRepository.append(FinancialEvent.payment(transactionId, paymentId,
+					customerId, merchantUserId, value));
+		}
 		return paymentOperationRepository.save(new PaymentOperation(
 				paymentId, customerId, merchantUserId, value, transactionId, failure));
 	}

@@ -25,6 +25,7 @@ import com.digitalwallet.wallet.exception.WalletNotFoundException;
 import com.digitalwallet.wallet.exception.WalletNumberGenerationException;
 import com.digitalwallet.wallet.ledger.enums.TransactionType;
 import com.digitalwallet.wallet.ledger.service.LedgerService;
+import com.digitalwallet.wallet.outbox.repository.OutboxEventRepository;
 import com.digitalwallet.wallet.service.WalletPaymentService;
 import com.digitalwallet.wallet.service.WalletRefundService;
 import com.digitalwallet.wallet.service.WalletService;
@@ -94,6 +95,9 @@ class WalletSecurityTests {
 
 	@MockitoBean
 	private LedgerService ledgerService;
+
+	@MockitoBean
+	private OutboxEventRepository outboxEventRepository;
 
 	@DynamicPropertySource
 	static void configureKeys(DynamicPropertyRegistry registry) throws IOException, JOSEException {

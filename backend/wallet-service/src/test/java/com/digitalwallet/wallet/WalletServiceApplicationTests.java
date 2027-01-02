@@ -1,6 +1,7 @@
 package com.digitalwallet.wallet;
 
 import com.digitalwallet.wallet.ledger.service.LedgerService;
+import com.digitalwallet.wallet.outbox.repository.OutboxEventRepository;
 import com.digitalwallet.wallet.service.WalletPaymentService;
 import com.digitalwallet.wallet.service.WalletRefundService;
 import com.digitalwallet.wallet.service.WalletService;
@@ -29,6 +30,9 @@ class WalletServiceApplicationTests {
 
 	@MockitoBean
 	private LedgerService ledgerService;
+
+	@MockitoBean
+	private OutboxEventRepository outboxEventRepository;
 
 	@Test
 	void contextLoads() {

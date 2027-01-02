@@ -119,6 +119,28 @@ Each transaction has two entries on distinct accounts. The source posts the nega
 
 Ledger amounts use PostgreSQL `NUMERIC` with explicit precision and range checks so fractional kuruş are rejected before rounding. `LedgerService` records both sides of deposits, withdrawals and transfers inside the caller's transaction. It requires an active transaction. The caller is responsible for checking funds and updating wallet balances.
 
+### Financial event outbox
+
+Wallet Flyway V7 adds `outbox_events`. Each new successful posting saves one event in the same PostgreSQL transaction as the balances, ledger entries and receipt or operation result. A failed outbox insert rolls back the posting. Rejections and replays add no events. Existing ledger history is not backfilled. Events remain unpublished until a publisher is added.
+
+The version 1 JSON payload contains `eventId` (the outbox UUID), `eventType`, `eventVersion` (1), `occurredAt` (UTC), `transactionId` (ledger UUID), `amount` (a positive decimal string such as `"12.50"`), `currency` (`TRY`), `sourceUserId`, `destinationUserId`, `paymentId` and `refundId`. User IDs follow the direction of funds. Unused IDs are null.
+
+| Event | Source user | Destination user | Additional IDs | Partition key |
+| --- | --- | --- | --- | --- |
+| MoneyDeposited | null | Owner | None | transactionId |
+| MoneyWithdrawn | Owner | null | None | transactionId |
+| TransferCompleted | Sender | Recipient | None | transactionId |
+| PaymentPosted | Customer | Merchant | paymentId | paymentId |
+| RefundPosted | Merchant | Customer | paymentId, refundId | paymentId |
+
+Payment and refund events report a committed Wallet movement. Payment Service may still be reconciling a lost HTTP response. The original payment and its refund share a partition key and have distinct event and ledger IDs.
+
+After rebuilding Wallet and making a new test transaction, check the most recent events without printing user IDs.
+
+```powershell
+docker compose exec postgres psql -U wallet_app -d wallet_db -c "SELECT event_type, transaction_id, attempt_count, published_at FROM outbox_events ORDER BY created_at DESC LIMIT 5"
+```
+
 ### Deposits and withdrawals
 
 Active customer and merchant wallets accept simulated deposits and withdrawals of TRY 1.00 through 50,000.00. Send a JSON object containing only a numeric `amount`. The API accepts `100.500` and rejects `100.555` because it exceeds whole kuruş precision.

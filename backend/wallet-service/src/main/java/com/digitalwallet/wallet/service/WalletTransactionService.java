@@ -15,6 +15,8 @@ import com.digitalwallet.wallet.ledger.entity.LedgerTransaction;
 import com.digitalwallet.wallet.ledger.enums.TransactionType;
 import com.digitalwallet.wallet.ledger.repository.LedgerTransactionRepository;
 import com.digitalwallet.wallet.ledger.service.LedgerService;
+import com.digitalwallet.wallet.outbox.FinancialEvent;
+import com.digitalwallet.wallet.outbox.repository.OutboxEventRepository;
 import com.digitalwallet.wallet.repository.WalletReceiptRepository;
 import com.digitalwallet.wallet.repository.WalletRepository;
 import org.springframework.data.domain.PageRequest;
@@ -29,13 +31,16 @@ public class WalletTransactionService {
 	private final WalletReceiptRepository walletReceiptRepository;
 	private final LedgerService ledgerService;
 	private final LedgerTransactionRepository ledgerTransactionRepository;
+	private final OutboxEventRepository outboxEventRepository;
 
 	public WalletTransactionService(WalletRepository walletRepository, WalletReceiptRepository walletReceiptRepository,
-			LedgerService ledgerService, LedgerTransactionRepository ledgerTransactionRepository) {
+			LedgerService ledgerService, LedgerTransactionRepository ledgerTransactionRepository,
+			OutboxEventRepository outboxEventRepository) {
 		this.walletRepository = walletRepository;
 		this.walletReceiptRepository = walletReceiptRepository;
 		this.ledgerService = ledgerService;
 		this.ledgerTransactionRepository = ledgerTransactionRepository;
+		this.outboxEventRepository = outboxEventRepository;
 	}
 
 	@Transactional(readOnly = true)
@@ -75,6 +80,7 @@ public class WalletTransactionService {
 		Wallet destination = recipient.orElseThrow(InvalidTransferException::new);
 		sender.transferTo(destination, amount);
 		UUID transactionId = ledgerService.recordTransfer(sender.getId(), destination.getId(), amount);
+		outboxEventRepository.append(FinancialEvent.transfer(transactionId, userId, destination.getUserId(), amount));
 		return saveReceipt(sender, key, transactionId, TransactionType.TRANSFER, amount);
 	}
 
@@ -94,10 +100,12 @@ public class WalletTransactionService {
 			case DEPOSIT -> {
 				wallet.deposit(amount);
 				transactionId = ledgerService.recordDeposit(wallet.getId(), amount);
+				outboxEventRepository.append(FinancialEvent.deposit(transactionId, userId, amount));
 			}
 			case WITHDRAWAL -> {
 				wallet.withdraw(amount);
 				transactionId = ledgerService.recordWithdrawal(wallet.getId(), amount);
+				outboxEventRepository.append(FinancialEvent.withdrawal(transactionId, userId, amount));
 			}
 			default -> throw new IllegalArgumentException("Unsupported wallet operation");
 		}
